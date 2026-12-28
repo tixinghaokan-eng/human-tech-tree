@@ -1,0 +1,1131 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>人类科技书</title>
+<style>
+  :root{
+    --bg:#070a0f; --line:#1d2734; --txt:#dce5ef; --dim:#7a8899; --accent:#5aa9e6;
+    color-scheme:dark;
+  }
+  *{box-sizing:border-box}
+  html,body{
+    margin:0; height:100%; overflow:hidden; background:var(--bg); color:var(--txt);
+    -webkit-user-select:none; user-select:none; -webkit-tap-highlight-color:transparent;
+    font-family:-apple-system,"Noto Sans SC","PingFang SC","Microsoft YaHei",system-ui,sans-serif;
+  }
+
+  /* ── 画布 ─────────────────────────────── */
+  #tree{position:absolute; top:0; left:0; right:0; bottom:0; width:100%; height:100%;
+    touch-action:none; cursor:grab;
+    background:radial-gradient(circle at 32% 18%, #101a28 0%, #070a0f 62%)}
+  #tree.grabbing{cursor:grabbing}
+
+  .band{fill:#ffffff05}
+  .band.alt{fill:#ffffff0b}
+  .era-line{stroke:#ffffff12; stroke-width:1}
+
+  .edge{fill:none; stroke:#26313f; stroke-width:1.15; transition:stroke .16s,opacity .16s,stroke-width .16s}
+  .edge.hl{stroke:var(--accent); stroke-width:2; opacity:1}
+  .edge.dim{opacity:.07}
+
+  .node{cursor:pointer; transition:opacity .16s}
+  .node .body{fill:#131b26; stroke:#2b3849; stroke-width:1; transition:stroke .16s,fill .16s}
+  .node .accent{fill:currentColor; opacity:.9}
+  .node .nm{fill:#dce5ef; font-size:13.5px}
+  .node .yr{fill:#6e7d90; font-size:10.5px}
+  .node.rel .body{stroke:currentColor; stroke-width:1.4; fill:#18222f}
+  .node.sel .body{stroke:#ffffff; stroke-width:1.8; fill:#1b2735}
+  .node.hit .body{stroke:#ffffff; stroke-width:1.6}
+  .node.dim{opacity:.13}
+
+  /* ── 时代轴 ───────────────────────────── */
+  #axis{position:absolute; left:0; right:0; top:var(--hdr,58px); height:34px; z-index:4; overflow:hidden;
+    pointer-events:none; border-bottom:1px solid #ffffff0f;
+    background:linear-gradient(#070a0f 0%,#070a0f 80%,#070a0f00 100%)}
+  #axis .ey{position:absolute; top:0; height:34px; display:flex; flex-direction:column; align-items:center;
+    justify-content:center; overflow:hidden; white-space:nowrap; border-left:1px solid #ffffff14}
+  #axis .ey b{font-size:12px; font-weight:600; color:#9db0c4; letter-spacing:.06em}
+  #axis .ey s{font-size:10px; color:#5a6a7d; text-decoration:none; margin-top:1px}
+  #axis .ey.narrow s{display:none}
+  #axis .ey.hide{display:none}
+
+  /* ── 顶栏 ─────────────────────────────── */
+  header{position:absolute; top:0; left:0; right:0; z-index:5; display:flex; align-items:center; gap:12px;
+    padding:12px 14px; pointer-events:none; flex-wrap:wrap;
+    background:linear-gradient(#070a0f 0%,#070a0f 86%,#070a0f00 100%)}
+  header>*{pointer-events:auto}
+  h1{margin:0; font-size:15px; font-weight:600; letter-spacing:.08em; white-space:nowrap}
+  h1 span{color:var(--dim); font-size:11.5px; font-weight:400; margin-left:8px; letter-spacing:0}
+
+  .search{position:relative; flex:0 1 210px; min-width:140px}
+  .search input{width:100%; padding:7px 12px; font-size:13px; color:var(--txt); outline:none;
+    -webkit-appearance:none; appearance:none;
+    border:1px solid var(--line); border-radius:9px; background:#0c121b}
+  .search input:focus{border-color:#31506f}
+  #results{position:absolute; top:112%; left:0; right:0; z-index:9; display:none;
+    max-height:290px; overflow-y:auto; background:#0f1722; border:1px solid var(--line); border-radius:10px}
+  #results.open{display:block}
+  .res{display:flex; gap:8px; justify-content:space-between; align-items:baseline; width:100%;
+    padding:7px 11px; font-size:12.5px; color:var(--txt); text-align:left; background:none; border:0; cursor:pointer}
+  .res:hover{background:#182130}
+  .res span{color:var(--dim); font-size:11px; white-space:nowrap}
+
+  .legend{display:flex; gap:6px; flex-wrap:wrap; margin-left:auto}
+  .lg{display:flex; align-items:center; gap:5px; padding:4px 10px; font-size:11.5px; color:var(--dim);
+    flex:0 0 auto; white-space:nowrap;
+    background:#0c121b; border:1px solid var(--line); border-radius:999px; cursor:pointer; transition:.15s}
+  .lg i{width:8px; height:8px; border-radius:50%; background:currentColor}
+  .lg:hover{color:var(--txt)}
+  .lg.on{color:var(--txt); background:#17212e; border-color:#31435a}
+
+  .tools{display:flex; gap:6px}
+  .tools button{height:30px; min-width:32px; padding:0 9px; font-size:12.5px; color:var(--txt);
+    background:#0c121b; border:1px solid var(--line); border-radius:9px; cursor:pointer}
+  .tools button:hover{background:#17212e}
+
+  /* ── 详情面板 ─────────────────────────── */
+  #panel{position:absolute; top:66px; right:14px; z-index:6; width:344px; max-height:calc(100% - 96px);
+    overflow-y:auto; padding:18px; background:#0e151ff2; border:1px solid var(--line); border-radius:14px;
+    backdrop-filter:blur(8px); -webkit-backdrop-filter:blur(8px);
+    opacity:0; transform:translateX(18px); pointer-events:none; transition:.22s ease}
+  #panel.open{opacity:1; transform:none; pointer-events:auto}
+  #panel .close{position:absolute; top:10px; right:12px; font-size:20px; line-height:1; color:var(--dim);
+    background:none; border:0; cursor:pointer}
+  #panel .close:hover{color:var(--txt)}
+  #panel .catline{width:36px; height:3px; border-radius:2px; margin-bottom:12px}
+  #panel h2{margin:0 0 10px; font-size:19px; font-weight:600}
+  #panel .meta{display:flex; flex-wrap:wrap; gap:6px; margin-bottom:12px}
+  #panel .tag{padding:3px 9px; font-size:11px; color:#a9b8c9; background:#141d29;
+    border:1px solid var(--line); border-radius:999px}
+  #panel p{margin:0; font-size:13px; line-height:1.75; color:#a6b4c4}
+  #panel h3{margin:18px 0 8px; font-size:11px; font-weight:600; letter-spacing:.12em; color:var(--dim)}
+  .chips{display:flex; flex-wrap:wrap; gap:6px}
+  .chip{display:flex; align-items:center; gap:6px; padding:5px 9px; font-size:12px; color:var(--txt);
+    background:#141d29; border:1px solid var(--line); border-radius:8px; cursor:pointer}
+  .chip:hover{background:#1b2533; border-color:#33445c}
+  .chip i{width:6px; height:6px; border-radius:50%; background:var(--c,#666); flex:0 0 auto}
+  .chip em{font-style:normal; color:var(--dim); font-size:10.5px}
+
+  /* ── 缩略图与提示 ─────────────────────── */
+  #mini{position:absolute; right:14px; bottom:14px; z-index:5; padding:6px; cursor:pointer;
+    background:#0b111acc; border:1px solid var(--line); border-radius:10px}
+  #mini svg{display:block; width:190px}
+  #mini .vp{fill:#5aa9e626; stroke:#5aa9e6; stroke-width:6; vector-effect:non-scaling-stroke}
+  #hint{position:absolute; left:16px; bottom:16px; z-index:4; font-size:11.5px; color:#57677a; pointer-events:none}
+
+  @media (max-width:780px){
+    header{padding:10px; gap:8px}
+    h1{font-size:13px} h1 span{display:none}
+    .legend{order:3; width:100%; margin-left:0; flex-wrap:nowrap; overflow-x:auto; padding-bottom:2px;
+      scrollbar-width:none}
+    .legend::-webkit-scrollbar{display:none}
+    .tools{margin-left:auto}
+    #panel{top:auto; left:10px; right:10px; bottom:10px; width:auto; max-height:46vh; border-radius:16px;
+      transform:translateY(18px)}
+    #panel.open{transform:none}
+    #mini svg{width:132px}
+    #hint{display:none}
+  }
+</style>
+</head>
+<body><style>
+#panel.open{z-index:10}
+#panel.open~#mini{display:none}
+.edge{pointer-events:none}
+@media(max-width:780px){body:has(#panel.open) #backBook{display:none}header{flex-wrap:wrap}header .search{flex:1;min-width:110px}#mini svg{height:auto}}
+@media(max-width:420px){header h1{display:none}.tools{gap:3px}.tools button{padding:0 5px}}
+#treeMode{position:fixed;left:14px;bottom:64px;z-index:8;background:#152838;color:#bfece7;border:1px solid #426672;padding:8px 12px;border-radius:25px;cursor:pointer}
+@media(max-width:780px){body:has(#panel.open) #treeMode{display:none}#book select{padding:9px 6px;font-size:14px}}
+#book{position:fixed;inset:0;overflow:auto;background:#f8f5ec;color:#132e30;z-index:50;user-select:text;touch-action:pan-y pinch-zoom;font:16px/1.85 system-ui}
+#book main{width:min(92%,840px);margin:auto;padding:20px 0 100px}
+#book button,#backBook{font:inherit;cursor:pointer;border:1px solid #adc2b8;border-radius:24px;padding:5px 14px;background:transparent;color:#136357}
+#book .on,#backBook{background:#125b53;color:white;border-color:transparent}
+#backBook{position:fixed;bottom:18px;left:14px;z-index:8;font:14px system-ui;padding:9px 17px}
+#book nav{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:14px}
+#book h2,#book h3{font-family:serif;line-height:1.3;margin:12px 0}
+#book h2{font-size:clamp(36px,7vw,56px);letter-spacing:.06em}
+#book h3{font-size:27px}
+#book small{color:#a34826;letter-spacing:.08em}
+#book section{padding:24px 0;border-bottom:1px solid #cad2c8}
+#book input,#book select{background:white;color:#163936;border:1px solid #bccbc3;padding:12px;border-radius:8px;font:15px system-ui;width:100%;min-width:0}
+#book article{margin-top:28px;padding:22px;background:#133e3b;color:#fff9eb;border-radius:12px;position:relative;overflow:hidden}
+#book article svg{position:absolute;width:180px;right:-22px;top:-26px;opacity:.33}
+#book article p{position:relative;max-width:610px}
+#book section p{font-size:18px}
+#book footer{font-size:14px;color:#526e66;margin:22px 0}
+#book .link{border:0;padding:3px 7px;text-decoration:underline;text-underline-offset:4px;font-size:15px}
+</style>
+<button id="treeMode"></button><button id="backBook">返回科技书</button>
+<div id="book"><main>
+<nav><small>文明图鉴　/　卷一</small><button class="on" id="mapB">展开科技树 ↗</button></nav>
+<h2>人类科技书</h2>
+<div style="display:grid;grid-template-columns:1.2fr 1fr;gap:10px;margin:16px 0"><select id="modeSelect" aria-label="切换版本"><option value="simple">精简版</option><option value="all">完整版</option></select><select id="field" aria-label="跨时代浏览领域"></select></div>
+<nav><span id="countB"></span><button id="favB">☆ 我的收藏</button></nav>
+<article><svg viewBox="0 0 200 200" fill="none" stroke="#f6d199" id="orbit"></svg>
+<div id="introB"></div></article>
+<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:20px"><select id="eraB" aria-label="章节"></select><input id="findB" type="search" placeholder="搜索全书…" aria-label="搜索全书"></div>
+<footer>时代按代表性发展或应用阶段归类，不一定是首次发明时间。连线表示技术关联。切换版本会保留收藏，精简版只展示核心词条。</footer>
+<div id="listB"></div><button id="nextB"></button>
+</main></div>
+
+
+<div id="axis"></div>
+
+<svg id="tree" xmlns="http://www.w3.org/2000/svg">
+  <g id="world">
+    <g id="bands"></g>
+    <g id="edges"></g>
+    <g id="nodes"></g>
+  </g>
+</svg>
+
+<header>
+  <h1>人类科技树<span id="stat"></span></h1>
+  <div class="search">
+    <input id="q" type="search" placeholder="搜索技术、年代…" autocomplete="off">
+    <div id="results"></div>
+  </div>
+  <div class="legend" id="legend"></div>
+  <div class="tools">
+    <button data-act="out" title="缩小">−</button>
+    <button data-act="in" title="放大">+</button>
+    <button data-act="fit" title="显示全图">适应</button>
+    <button data-act="reset" title="回到起点">100%</button>
+  </div>
+</header>
+
+<aside id="panel"></aside>
+<div id="mini"><svg xmlns="http://www.w3.org/2000/svg"></svg></div>
+<div id="hint">滚轮 / 双指缩放 · 拖拽平移 · 点击节点查看前置与衍生</div>
+
+<script>
+/* 人类科技树数据集
+   节点 = 一项技术 / 一门学问；pre = 前置条件（有向边：前置 -> 本节点） */
+
+const ERAS = [
+  { name: '旧石器时代', sub: '约260万年前 – 前1万年' },
+  { name: '农业革命', sub: '前1万年 – 前3500年' },
+  { name: '古典文明', sub: '前3500 – 公元500年' },
+  { name: '中世纪', sub: '500 – 1400年' },
+  { name: '文艺复兴与大航海', sub: '1400 – 1700年' },
+  { name: '工业革命', sub: '1700 – 1870年' },
+  { name: '电气与化工', sub: '1870 – 1945年' },
+  { name: '信息时代', sub: '1945 – 2000年' },
+  { name: '智能时代', sub: '2000年 – 至今' },
+];
+
+const CORE = [
+  /* ── 0 旧石器时代 ───────────────────────────── */
+  { id: 'stone', name: '打制石器', era: 0, year: '约260万年前', cat: 'material',
+    desc: '敲击石核剥下锋利石片，人类第一项「可复制」的技术。它把捕猎、切割、刮削的能力从身体外置到工具上。', pre: [] },
+  { id: 'fire', name: '用火', era: 0, year: '约100万年前', cat: 'energy',
+    desc: '掌握取火与保火，等于拥有了第一份可调用的能量：取暖、驱兽、夜间活动，最终通向烹饪与冶炼。', pre: ['stone'] },
+  { id: 'clothing', name: '缝制衣物', era: 0, year: '约10万年前', cat: 'material',
+    desc: '骨针与皮绳让人类得以离开热带，是走出非洲、进入寒带的前提。', pre: ['stone'] },
+  { id: 'weaving', name: '编织与纺织', era: 0, year: '约3万年前', cat: 'material',
+    desc: '把纤维捻成线、再交织成面。绳索与织物后来成为帆、纸、弓弦与机器皮带的共同源头。', pre: ['clothing'] },
+  { id: 'spear', name: '长矛', era: 0, year: '约40万年前', cat: 'mech',
+    desc: '把杠杆与臂力结合的第一件复合工具，让人类成为顶级掠食者。', pre: ['stone'] },
+  { id: 'bow', name: '弓箭', era: 0, year: '约6万年前', cat: 'mech',
+    desc: '用弹性势能储能再瞬间释放，第一次让「储能」成为设计目标。', pre: ['spear'] },
+  { id: 'fishing', name: '渔网与骨钩', era: 0, year: '约4万年前', cat: 'life',
+    desc: '从陆地向水域扩展食物来源，定居点第一次可以沿河海岸长期驻扎。', pre: ['clothing'] },
+  { id: 'language', name: '语言', era: 0, year: '约10万年前', cat: 'info',
+    desc: '可无限组合的符号系统。技术从此可以跨代累积，而不必每次从头发明。', pre: [] },
+  { id: 'cave_art', name: '洞穴壁画与仪式', era: 0, year: '约4万年前', cat: 'info',
+    desc: '最早的「外部存储」：把信息写在身体之外，是文字与符号思维的预演。', pre: ['language'] },
+  { id: 'counting', name: '计数与记账', era: 0, year: '约4万年前', cat: 'info',
+    desc: '刻痕、绳结、算筹，把数量抽象成可操作的对象，数字与账目由此开始。', pre: ['language'] },
+
+  /* ── 1 农业革命 ─────────────────────────────── */
+  { id: 'pottery', name: '陶器', era: 1, year: '约2万年前', cat: 'material',
+    desc: '用火改造黏土——人类第一次合成自然界不存在的材料，也第一次拥有可长期储粮的容器。', pre: ['fire'] },
+  { id: 'mining', name: '采矿', era: 1, year: '约8000年前', cat: 'material',
+    desc: '为了燧石、盐与颜料深入地下，随后挖出的是矿石与金属，也挖出了地下工程。', pre: ['fire', 'stone'] },
+  { id: 'copper', name: '铜冶炼', era: 1, year: '约7000年前', cat: 'material',
+    desc: '把石头加热到熔融并浇铸成型，材料第一次可以被「重铸」，不再受原石形状约束。', pre: ['fire', 'pottery', 'mining'] },
+  { id: 'agriculture', name: '农业', era: 1, year: '约1.1万年前', cat: 'life',
+    desc: '把狩猎采集的随机供给，变成可预测、可储存、可征税的产出。人口、城市与国家都建立在这之上。', pre: ['fire', 'stone', 'pottery'] },
+  { id: 'domestication', name: '驯化动植物', era: 1, year: '约1.1万年前', cat: 'life',
+    desc: '让其他物种按人类需求繁殖，本质是对基因组的长期定向筛选，早于基因概念一万年。', pre: ['bow'] },
+  { id: 'dwelling', name: '定居聚落', era: 1, year: '约1万年前', cat: 'mech',
+    desc: '泥砖与木构把「临时营地」变成固定资产，从此有了储藏、邻里与围墙。', pre: ['stone', 'fire'] },
+  { id: 'calendar', name: '历法', era: 1, year: '约8000年前', cat: 'science',
+    desc: '观测日月星辰以预判季节，是农业需要的时序知识，也是天文学与数学的起点。', pre: ['agriculture'] },
+  { id: 'irrigation', name: '灌溉', era: 1, year: '约6000年前', cat: 'life',
+    desc: '把河流改造成可调度的供给系统，同时催生了水利工程与集中管理的社会组织。', pre: ['agriculture'] },
+  { id: 'wheel', name: '轮子', era: 1, year: '约5500年前', cat: 'mech',
+    desc: '把滑动摩擦换成滚动摩擦，运输、制陶轮与水轮都源于同一项几何洞察。', pre: ['agriculture', 'mining'] },
+  { id: 'sail', name: '帆船', era: 1, year: '约7000年前', cat: 'mech',
+    desc: '第一次利用自然界的流体动力，让货物与观念可以跨越海洋而非绕过海岸。', pre: ['weaving', 'dwelling'] },
+  { id: 'herbal', name: '草药与外科', era: 1, year: '约6000年前', cat: 'life',
+    desc: '对植物药性与人体损伤的系统经验，是医学在没有生理学之前的全部家底。', pre: ['agriculture'] },
+
+  /* ── 2 古典文明 ─────────────────────────────── */
+  { id: 'bronze', name: '青铜', era: 2, year: '前3300年', cat: 'material',
+    desc: '合金化让金属同时具备硬度与韧性。青铜兵器与礼器支撑起第一批国家和常备军。', pre: ['copper', 'mining'] },
+  { id: 'glass', name: '玻璃', era: 2, year: '前3500年', cat: 'material',
+    desc: '高温下熔融石英得到的透明材料，两千年后成为透镜、望远镜与光纤的基础。', pre: ['pottery', 'copper'] },
+  { id: 'writing', name: '文字', era: 2, year: '前3200年', cat: 'info',
+    desc: '把语言编码为可持久、可远距离传输的符号，法律、宗教、科学与官僚制度都靠它运行。', pre: ['counting', 'agriculture'] },
+  { id: 'papyrus', name: '莎草纸与笔墨', era: 2, year: '前3000年', cat: 'info',
+    desc: '廉价书写载体的出现，让文字从神庙走向市场与书房。', pre: ['writing', 'weaving'] },
+  { id: 'alphabet', name: '字母文字', era: 2, year: '前1000年', cat: 'info',
+    desc: '把音节或音素映射为少量符号，识字所需记忆量骤减，文字从祭司阶层扩散到普通商人。', pre: ['writing'] },
+  { id: 'math', name: '数学', era: 2, year: '前3000年', cat: 'science',
+    desc: '从丈量土地、分配粮食与计算税赋中抽象出的形式系统，是其余一切科学的通用语言。', pre: ['writing', 'counting'] },
+  { id: 'geometry', name: '几何学', era: 2, year: '前2000年', cat: 'science',
+    desc: '把空间关系变成可证明的定理，建筑、天文与后来的机械设计都建立在它之上。', pre: ['math'] },
+  { id: 'astronomy', name: '天文学', era: 2, year: '前2000年', cat: 'science',
+    desc: '精确记录天体运动，既用于授时与导航，也提供了最早可检验的自然规律模型。', pre: ['calendar', 'math'] },
+  { id: 'medicine', name: '系统医学', era: 2, year: '前400年', cat: 'life',
+    desc: '把疾病从神罚解释转向自然原因与临床观察，形成可传授的诊断与预后体系。', pre: ['herbal', 'writing'] },
+  { id: 'iron', name: '冶铁', era: 2, year: '前1200年', cat: 'material',
+    desc: '铁矿石分布远比铜锡广泛，更高炉温与渗碳工艺让工具廉价到可以普及到农夫手中。', pre: ['bronze', 'mining'] },
+  { id: 'steel', name: '钢', era: 2, year: '前300年', cat: 'material',
+    desc: '控制含碳量的铁：硬度与韧性的可调平衡，后来成为几乎所有机械与结构的骨架。', pre: ['iron'] },
+  { id: 'concrete', name: '混凝土', era: 2, year: '前200年', cat: 'material',
+    desc: '把火山灰、石灰与骨料拌合成可塑材料，硬化后抗压如水石，罗马用它浇筑了整个帝国。', pre: ['stone_arch', 'mining'] },
+  { id: 'stone_arch', name: '石砌建筑与拱券', era: 2, year: '前3000年', cat: 'mech',
+    desc: '把石头的压应力沿拱线传递，第一次用几何而非材料强度来支撑巨大重量。', pre: ['dwelling', 'bronze'] },
+  { id: 'road', name: '道路网', era: 2, year: '前3000年', cat: 'mech',
+    desc: '标准化的路基与里程，把分散的聚落连成可被统一调度的一整个帝国。', pre: ['wheel', 'dwelling'] },
+  { id: 'aqueduct', name: '渡槽与城市供水', era: 2, year: '前300年', cat: 'mech',
+    desc: '依靠重力与恒定坡度长距离输水，使百万人口的城市第一次在卫生上可行。', pre: ['stone_arch', 'concrete'] },
+  { id: 'lever', name: '杠杆与简单机械', era: 2, year: '前300年', cat: 'mech',
+    desc: '阿基米德把力与力臂的关系写成可计算的比例，机械设计第一次有了理论。', pre: ['geometry'] },
+  { id: 'gear', name: '齿轮', era: 2, year: '前300年', cat: 'mech',
+    desc: '用齿形啮合传递转速与扭矩，同时把「传动」从简单机械中独立出来。', pre: ['wheel', 'lever'] },
+  { id: 'waterwheel', name: '水车与水磨', era: 2, year: '前300年', cat: 'energy',
+    desc: '第一次让非生物动力持续驱动磨盘与风箱，是「动力自由」的长期来源。', pre: ['gear', 'wheel'] },
+  { id: 'catapult', name: '弩炮与攻城机械', era: 2, year: '前400年', cat: 'mech',
+    desc: '把弹性与扭簧储能、齿轮与棘轮结合成可重复发射的机械，工程与军事首次深度绑定。', pre: ['lever', 'gear'] },
+  { id: 'horse_harness', name: '马具与马镫', era: 2, year: '前500年', cat: 'mech',
+    desc: '颈圈、挽具与马镫把畜力高效接入运输与战争，也改变了欧亚大陆的权力格局。', pre: ['domestication', 'wheel'] },
+  { id: 'paper', name: '造纸', era: 2, year: '105年', cat: 'info',
+    desc: '用植物纤维打浆抄造成廉价的书写面，信息复制的成本因此下降一个数量级。', pre: ['weaving', 'writing'] },
+
+  /* ── 3 中世纪 ───────────────────────────────── */
+  { id: 'gunpowder', name: '火药', era: 3, year: '约850年', cat: 'energy',
+    desc: '硝石、硫磺与木炭的配比，是第一种可控的化学爆炸——化学能第一次被当作动力使用。', pre: ['pottery', 'mining'] },
+  { id: 'compass', name: '指南针', era: 3, year: '约1040年', cat: 'info',
+    desc: '让方向不再依赖天象，阴天与远洋航行第一次变得可靠。', pre: ['iron', 'astronomy'] },
+  { id: 'printing_wood', name: '雕版印刷', era: 3, year: '约700年', cat: 'info',
+    desc: '整版刻字反复拓印，书籍的产能首次脱离抄写员的手速。', pre: ['paper', 'writing'] },
+  { id: 'numerals', name: '阿拉伯数字与零', era: 3, year: '约800年', cat: 'info',
+    desc: '位值制与零的引入，让笔算替代算盘，大幅降低了数学操作的门槛。', pre: ['math', 'alphabet'] },
+  { id: 'algebra', name: '代数', era: 3, year: '约830年', cat: 'science',
+    desc: '用符号代替未知量并按规则变形，把「解一类问题」变成可机械执行的过程。', pre: ['numerals'] },
+  { id: 'optics', name: '光学', era: 3, year: '约1000年', cat: 'science',
+    desc: '用实验确定光沿直线传播、反射与折射规律，并确立「观察—假设—检验」的研究范式。', pre: ['geometry', 'glass'] },
+  { id: 'alchemy', name: '炼金术', era: 3, year: '约1100年', cat: 'science',
+    desc: '目标虽未实现，却留下了蒸馏、结晶、提纯等实验技术与大量物质知识，近代化学由此脱胎。', pre: ['glass', 'herbal'] },
+  { id: 'distillation', name: '蒸馏器', era: 3, year: '约1100年', cat: 'material',
+    desc: '利用沸点差分离混合物，是提纯手段的第一次通用化，也是化学工程的开端。', pre: ['glass', 'pottery'] },
+  { id: 'windmill', name: '风车', era: 3, year: '约1100年', cat: 'energy',
+    desc: '把风能接入磨面、锯木与排水，让动力可以在没有河流的地方获得。', pre: ['waterwheel', 'gear'] },
+  { id: 'blast_furnace', name: '高炉', era: 3, year: '约1300年', cat: 'material',
+    desc: '连续鼓风与更高炉温使铁水可连续流出，钢铁从此进入批量生产阶段。', pre: ['iron', 'waterwheel'] },
+  { id: 'mech_clock', name: '机械钟', era: 3, year: '约1280年', cat: 'science',
+    desc: '擒纵机构把连续能量切成等时间隔，是第一个精密自动化装置，也重塑了社会的时间观念。', pre: ['gear', 'blast_furnace'] },
+  { id: 'university', name: '大学', era: 3, year: '1088年', cat: 'science',
+    desc: '把知识传授与学位授予制度化，形成了跨世代积累和批评知识的稳定机构。', pre: ['writing', 'alphabet'] },
+  { id: 'heavy_plough', name: '重犁', era: 3, year: '约900年', cat: 'life',
+    desc: '带铁铧的重犁能翻动黏重土壤，把北欧的森林与湿地变成粮田。', pre: ['iron', 'horse_harness'] },
+  { id: 'crop_rotation', name: '三圃轮作', era: 3, year: '约900年', cat: 'life',
+    desc: '轮换休耕与豆科作物以恢复地力，在同样土地上显著提高了长期产出。', pre: ['heavy_plough'] },
+  { id: 'rudder', name: '舵与三角帆', era: 3, year: '约1000年', cat: 'mech',
+    desc: '尾舵与能够逆风换向的纵帆，使船只可横渡大洋而非沿岸摸索。', pre: ['sail', 'iron'] },
+  { id: 'cannon', name: '火炮', era: 3, year: '约1330年', cat: 'mech',
+    desc: '把火药的化学能装进金属管定向释放，攻城与海战规则被彻底重写。', pre: ['gunpowder', 'bronze', 'steel'] },
+
+  /* ── 4 文艺复兴与大航海 ─────────────────────── */
+  { id: 'movable_type', name: '活字印刷', era: 4, year: '1450年', cat: 'info',
+    desc: '可复用字模与压印机使书籍成本骤降，知识得以在几十年内跨欧洲扩散，科学革命的技术前提。', pre: ['printing_wood', 'paper', 'steel'] },
+  { id: 'navigation', name: '远洋航海', era: 4, year: '1450年', cat: 'mech',
+    desc: '把罗盘、舵、星表与帆船组合成能往返未知海域的系统，世界第一次连成一张网络。', pre: ['compass', 'rudder', 'astronomy', 'sail'] },
+  { id: 'ocean_trade', name: '全球贸易网络', era: 4, year: '1550年', cat: 'info',
+    desc: '商品、作物、白银与疾病沿航线全球流动，需求与资源第一次在世界尺度上匹配。', pre: ['navigation', 'cannon'] },
+  { id: 'heliocentrism', name: '日心说', era: 4, year: '1543年', cat: 'science',
+    desc: '把地球逐出宇宙中心，动摇了以权威解释自然的整个体系，为近代科学开路。', pre: ['astronomy', 'optics'] },
+  { id: 'anatomy', name: '人体解剖学', era: 4, year: '1543年', cat: 'life',
+    desc: '以亲手解剖取代背诵古籍，医学第一次建立在可复核的观察之上。', pre: ['medicine', 'movable_type'] },
+  { id: 'circulation', name: '血液循环', era: 4, year: '1628年', cat: 'life',
+    desc: '用定量估算证明血液在体内循环，生理学由「结构描述」进入「功能机制」。', pre: ['anatomy'] },
+  { id: 'telescope', name: '望远镜', era: 4, year: '1608年', cat: 'science',
+    desc: '两片透镜把人类的观测范围放大数十倍，木星卫星与月面环形山随即推翻了旧天文学。', pre: ['optics', 'glass'] },
+  { id: 'microscope', name: '显微镜', era: 4, year: '1590年', cat: 'science',
+    desc: '把观测尺度推向肉眼之外，为细胞、微生物与后来的细菌学说准备了眼睛。', pre: ['optics', 'glass'] },
+  { id: 'thermometer', name: '温度计', era: 4, year: '1600年', cat: 'science',
+    desc: '把冷热变成可读的数字，使热学从感觉变成可测量的科学。', pre: ['glass'] },
+  { id: 'scientific_method', name: '科学方法', era: 4, year: '1620年', cat: 'science',
+    desc: '受控实验、数学化假设与可重复验证成为标准流程，知识生产从此有了可自我纠错的机制。', pre: ['heliocentrism', 'movable_type'] },
+  { id: 'vacuum_pump', name: '真空泵', era: 4, year: '1650年', cat: 'science',
+    desc: '主动抽走空气制造真空，第一次把「没有物质的空间」变成实验室里的常规条件。', pre: ['scientific_method', 'mech_clock'] },
+  { id: 'barometer', name: '气压计', era: 4, year: '1643年', cat: 'science',
+    desc: '以水银柱高度读出大气压强，直接催生了气压与天气、真空与蒸汽动力之间的联系。', pre: ['vacuum_pump', 'thermometer'] },
+  { id: 'calculus', name: '微积分', era: 4, year: '1687年', cat: 'science',
+    desc: '用无穷小分析变化率与累积量，为一切描述运动的物理定律提供了书写方式。', pre: ['algebra', 'geometry', 'scientific_method'] },
+  { id: 'gravity', name: '万有引力', era: 4, year: '1687年', cat: 'science',
+    desc: '用同一组方程同时解释苹果落地与行星轨道，自然界第一次被证明可用统一规律描述。', pre: ['calculus', 'heliocentrism'] },
+  { id: 'lathe', name: '精密机床', era: 4, year: '1600年', cat: 'mech',
+    desc: '车床与螺纹切削让零件可以被复制到极高精度，是一切机械工业的母机。', pre: ['mech_clock', 'gear'] },
+  { id: 'gun_flintlock', name: '燧发枪', era: 4, year: '1600年', cat: 'mech',
+    desc: '机械点火取代火绳，使枪械可靠、廉价且可标准化大生产，也推动了精密加工。', pre: ['cannon', 'lathe'] },
+  { id: 'chem_boyle', name: '气体化学', era: 4, year: '1660年', cat: 'science',
+    desc: '以定量实验研究气体体积、压力与反应，元素与化合物概念逐渐取代炼金术的四元素说。', pre: ['alchemy', 'vacuum_pump'] },
+  { id: 'steam_pump', name: '蒸汽泵', era: 4, year: '1698年', cat: 'energy',
+    desc: '用冷凝产生的压强差抽水，第一次让化石燃料直接变成机械动力。', pre: ['vacuum_pump', 'lathe', 'blast_furnace'] },
+
+  /* ── 5 工业革命 ─────────────────────────────── */
+  { id: 'steam_engine', name: '蒸汽机', era: 5, year: '1769年', cat: 'energy',
+    desc: '外置冷凝器使热机可连续做功，动力第一次不再依赖河流与风向，工厂可以建在任何地方。', pre: ['steam_pump', 'lathe', 'blast_furnace'] },
+  { id: 'spinning', name: '珍妮纺纱机', era: 5, year: '1764年', cat: 'mech',
+    desc: '一台机器同时驱动多锭纺纱，把纺织从家庭手工变成集中生产的工业。', pre: ['weaving', 'lathe', 'waterwheel'] },
+  { id: 'power_loom', name: '动力织机', era: 5, year: '1785年', cat: 'mech',
+    desc: '织布也交给机械，纺与织的产能同时跃升，棉纺织品成为第一种全球化工业品。', pre: ['spinning', 'steam_engine'] },
+  { id: 'factory', name: '工厂制度', era: 5, year: '1790年', cat: 'mech',
+    desc: '把机器、动力与工人集中到同一屋檐下按节拍协同，现代组织管理由此诞生。', pre: ['power_loom', 'steam_engine'] },
+  { id: 'modern_chem', name: '近代化学理论', era: 5, year: '1789年', cat: 'science',
+    desc: '拉瓦锡的质量守恒与氧化说把化学变成定量科学，为化工、肥料与材料工业奠定基础。', pre: ['chem_boyle', 'barometer'] },
+  { id: 'battery', name: '电池', era: 5, year: '1800年', cat: 'energy',
+    desc: '伏打电堆提供稳定持续的电流，电学从瞬间放电的实验变成可研究、可利用的学科。', pre: ['modern_chem', 'copper'] },
+  { id: 'rails', name: '铁轨', era: 5, year: '1767年', cat: 'mech',
+    desc: '把矿车轮缘约束在钢轨上，滚动阻力极低，是「大规模陆运」的物理前提。', pre: ['iron', 'road'] },
+  { id: 'locomotive', name: '蒸汽机车', era: 5, year: '1804年', cat: 'mech',
+    desc: '自带动力与燃料的车头，让轨道运输摆脱了畜力与固定绞盘。', pre: ['steam_engine', 'rails'] },
+  { id: 'railway', name: '铁路网', era: 5, year: '1825年', cat: 'mech',
+    desc: '统一的轨距、时刻表与信号系统，把陆地运输成本压低一个数量级，也创造了标准时间。', pre: ['locomotive', 'rails', 'steam_engine'] },
+  { id: 'steamship', name: '蒸汽轮船', era: 5, year: '1807年', cat: 'mech',
+    desc: '不再依赖风向的船舶，使跨洋航运首次可以按时刻表运行。', pre: ['steam_engine', 'sail'] },
+  { id: 'electromagnetism', name: '电磁学', era: 5, year: '1820年', cat: 'science',
+    desc: '电流生磁、磁变生电，把电与磁统一成同一个场，此后一切电气技术都源于它。', pre: ['battery', 'modern_chem'] },
+  { id: 'electric_motor', name: '电动机', era: 5, year: '1834年', cat: 'energy',
+    desc: '把电直接转成旋转动力，机械第一次可以做得干净、安静且可按需分布在任意位置。', pre: ['electromagnetism', 'battery'] },
+  { id: 'telegraph', name: '电报', era: 5, year: '1837年', cat: 'info',
+    desc: '信息以电信号传输，速度第一次超过任何运输工具，市场与指挥体系随之同步化。', pre: ['electromagnetism', 'battery'] },
+  { id: 'photography', name: '摄影', era: 5, year: '1839年', cat: 'info',
+    desc: '把光学影像永久固定在化学感光层上，人类第一次可以精确复制现实世界的画面。', pre: ['optics', 'modern_chem'] },
+  { id: 'chemical_industry', name: '化学工业', era: 5, year: '1791年', cat: 'material',
+    desc: '硫酸、纯碱与漂白粉的规模化生产，使化工品成为可廉价获得的工业原料。', pre: ['modern_chem', 'steam_engine'] },
+  { id: 'vaccination', name: '疫苗', era: 5, year: '1796年', cat: 'life',
+    desc: '用弱化的病原体训练免疫系统，人类第一次主动预防而非被动治疗传染病。', pre: ['anatomy', 'medicine'] },
+  { id: 'germ_theory', name: '细菌学说', era: 5, year: '1861年', cat: 'life',
+    desc: '证明微生物是感染与腐败的原因，外科消毒、公共卫生与食品安全由此改写。', pre: ['microscope', 'modern_chem'] },
+  { id: 'thermodynamics', name: '热力学', era: 5, year: '1824年', cat: 'science',
+    desc: '能量守恒与熵增定律揭示了热机的效率上限，也给宇宙一个方向。', pre: ['steam_engine', 'calculus'] },
+  { id: 'steelmaking', name: '转炉炼钢', era: 5, year: '1856年', cat: 'material',
+    desc: '向铁水吹氧脱碳，几分钟内炼出一炉钢，钢价暴跌使铁轨、桥梁与摩天楼成为可能。', pre: ['blast_furnace', 'steam_engine'] },
+  { id: 'evolutionary_theory', name: '进化论', era: 5, year: '1859年', cat: 'science',
+    desc: '用变异与自然选择解释物种的由来，生命史第一次被纳入可检验的自然过程。', pre: ['scientific_method', 'germ_theory'] },
+  { id: 'periodic_table', name: '元素周期表', era: 5, year: '1869年', cat: 'science',
+    desc: '把元素按性质排列成表并预测未知元素，化学从零散事实变成可推演的体系。', pre: ['modern_chem'] },
+  { id: 'fertilizer', name: '化肥', era: 5, year: '1840年', cat: 'life',
+    desc: '按作物需求补充氮磷钾，单位面积产量开始脱离土壤天然肥力的限制。', pre: ['chemical_industry', 'crop_rotation'] },
+  { id: 'bicycle', name: '自行车', era: 5, year: '1817年', cat: 'mech',
+    desc: '依靠链条、滚珠轴承与充气轮胎实现个人交通，这些零件后来几乎原样进入汽车。', pre: ['wheel', 'lathe', 'iron'] },
+  { id: 'oil_well', name: '石油钻井', era: 5, year: '1859年', cat: 'energy',
+    desc: '把地下液态能源大量提取出来，为内燃机与石化工业准备了血液。', pre: ['steam_engine', 'mining'] },
+
+  /* ── 6 电气与化工 ───────────────────────────── */
+  { id: 'generator', name: '发电机', era: 6, year: '1866年', cat: 'energy',
+    desc: '用机械能驱动导体切割磁感线发电，电力从化学电池的奢侈品变成可大规模生产的商品。', pre: ['electromagnetism', 'steam_engine'] },
+  { id: 'transformer', name: '变压器', era: 6, year: '1885年', cat: 'energy',
+    desc: '用电磁感应自由升降电压，使电力可以高压远距离输送、低压安全使用。', pre: ['electromagnetism', 'generator'] },
+  { id: 'lightbulb', name: '白炽灯', era: 6, year: '1879年', cat: 'energy',
+    desc: '真空或惰性气氛中的碳丝把电转为稳定的光，人类活动时间第一次摆脱日照周期。', pre: ['battery', 'generator'] },
+  { id: 'grid', name: '电网', era: 6, year: '1882年', cat: 'energy',
+    desc: '发电、输电、配电与计量组成公共网络，能源第一次像自来水一样按需取用。', pre: ['generator', 'transformer', 'lightbulb'] },
+  { id: 'telephone', name: '电话', era: 6, year: '1876年', cat: 'info',
+    desc: '把声波直接转为电信号实时传输，人际通信不再需要编码与译码训练。', pre: ['telegraph', 'electromagnetism'] },
+  { id: 'radio', name: '无线电', era: 6, year: '1895年', cat: 'info',
+    desc: '利用电磁波在自由空间传播，通信第一次摆脱了导线的物理约束。', pre: ['electromagnetism', 'telegraph'] },
+  { id: 'internal_combustion', name: '内燃机', era: 6, year: '1876年', cat: 'mech',
+    desc: '燃料在气缸内燃烧，热效率与功率密度远高于外燃机，让移动式动力成为现实。', pre: ['steam_engine', 'oil_well', 'thermodynamics'] },
+  { id: 'automobile', name: '汽车', era: 6, year: '1885年', cat: 'mech',
+    desc: '内燃机、转向与制动系统集成在私人车辆上，城市形态与生活方式随之彻底改变。', pre: ['internal_combustion', 'bicycle', 'steelmaking'] },
+  { id: 'petroleum', name: '石油炼制', era: 6, year: '1870年', cat: 'material',
+    desc: '按沸点分馏原油得到燃料与润滑油，同时得到用作化工原料的大量烃类。', pre: ['oil_well', 'chemical_industry'] },
+  { id: 'petrochemicals', name: '石化产品', era: 6, year: '1920年', cat: 'material',
+    desc: '以石油为起点合成溶剂、纤维与单体，化工业从矿物质料转向碳氢化合物。', pre: ['petroleum', 'modern_chem'] },
+  { id: 'plastics', name: '塑料', era: 6, year: '1907年', cat: 'material',
+    desc: '人工聚合的高分子可以任意成型且不锈不腐，材料设计第一次从「取材」变成「造材」。', pre: ['petrochemicals', 'chemical_industry'] },
+  { id: 'hab', name: '合成氨', era: 6, year: '1913年', cat: 'life',
+    desc: '高温高压催化把空气中的氮固定成氨，化肥与炸药同时获得无限原料，养活了此后大半人口。', pre: ['chemical_industry', 'periodic_table'] },
+  { id: 'assembly_line', name: '流水线', era: 6, year: '1913年', cat: 'mech',
+    desc: '把装配拆成标准工序按节拍排布，产品从工匠作品变成低成本可复制的工业品。', pre: ['automobile', 'electric_motor'] },
+  { id: 'airplane', name: '飞机', era: 6, year: '1903年', cat: 'mech',
+    desc: '带动力、可操纵、重于空气的飞行器，人类交通第一次脱离地面。', pre: ['internal_combustion', 'thermodynamics'] },
+  { id: 'vacuum_tube', name: '真空管', era: 6, year: '1904年', cat: 'info',
+    desc: '真空中电子流的可控导通与放大，是第一个电子器件，广播、雷达与早期计算机都依赖它。', pre: ['lightbulb', 'electromagnetism'] },
+  { id: 'radar', name: '雷达', era: 6, year: '1935年', cat: 'info',
+    desc: '主动发射电磁波并接收回波测距测速，第一次在视线之外「看见」目标。', pre: ['radio', 'vacuum_tube'] },
+  { id: 'television', name: '电视', era: 6, year: '1927年', cat: 'info',
+    desc: '把图像扫描成信号再实时重建，大众传播第一次同时具备声音与画面。', pre: ['radio', 'vacuum_tube'] },
+  { id: 'xray', name: 'X 射线', era: 6, year: '1895年', cat: 'science',
+    desc: '穿透组织的短波辐射让体内结构第一次可见，医学影像与晶体学由此开始。', pre: ['vacuum_tube', 'electromagnetism'] },
+  { id: 'quantum', name: '量子力学', era: 6, year: '1900年', cat: 'science',
+    desc: '能量量子化与波函数描述微观世界，此后半导体、激光、核能与量子计算都建立在它之上。', pre: ['xray', 'thermodynamics'] },
+  { id: 'relativity', name: '相对论', era: 6, year: '1905年', cat: 'science',
+    desc: '时间与空间随运动与引力改变，并给出质能等价，为核能与卫星导航的修正提供基础。', pre: ['electromagnetism', 'calculus'] },
+  { id: 'fission', name: '核裂变', era: 6, year: '1938年', cat: 'energy',
+    desc: '重核分裂放出巨大能量，人类第一次掌握远超化学能的能量密度。', pre: ['quantum', 'periodic_table'] },
+  { id: 'antibiotics', name: '抗生素', era: 6, year: '1928年', cat: 'life',
+    desc: '青霉素让细菌感染从绝症变成可治之症，人均寿命在几十年内大幅提升。', pre: ['germ_theory', 'chemical_industry'] },
+  { id: 'reinforced_concrete', name: '钢筋混凝土', era: 6, year: '1867年', cat: 'material',
+    desc: '让混凝土抗压与钢筋抗拉互补，用廉价材料建造高层与大跨度结构成为可能。', pre: ['concrete', 'steelmaking'] },
+
+  /* ── 7 信息时代 ─────────────────────────────── */
+  { id: 'computer', name: '电子计算机', era: 7, year: '1945年', cat: 'compute',
+    desc: '通用可编程的电子机器，第一次让逻辑推理本身成为可被自动执行的工程对象。', pre: ['vacuum_tube', 'radar'] },
+  { id: 'info_theory', name: '信息论', era: 7, year: '1948年', cat: 'science',
+    desc: '香农用比特度量信息并给出信道容量极限，通信与存储第一次有了统一的数学框架。', pre: ['algebra', 'telegraph'] },
+  { id: 'semiconductor', name: '半导体材料', era: 7, year: '1947年', cat: 'material',
+    desc: '掺杂可以精确控制导电性，使电子开关既小又省电，成为所有现代电子器件的物质基础。', pre: ['quantum', 'periodic_table'] },
+  { id: 'transistor', name: '晶体管', era: 7, year: '1947年', cat: 'compute',
+    desc: '固态器件取代真空管，体积、功耗与寿命同时改善，电子设备的普及由此开始。', pre: ['semiconductor', 'vacuum_tube'] },
+  { id: 'programming', name: '编程语言', era: 7, year: '1957年', cat: 'compute',
+    desc: '用接近人类语言的形式描述算法并由编译器翻译，软件第一次成为可分工协作的产物。', pre: ['computer', 'info_theory'] },
+  { id: 'ic', name: '集成电路', era: 7, year: '1958年', cat: 'compute',
+    desc: '把大量元件做在同一块硅片上，摩尔定律开始生效，算力按指数增长数十年。', pre: ['transistor'] },
+  { id: 'lithography', name: '光刻', era: 7, year: '1955年', cat: 'material',
+    desc: '用光把电路图形投影到感光胶上再刻蚀，芯片的产能与精度都取决于这道工序。', pre: ['photography', 'plastics'] },
+  { id: 'microprocessor', name: '微处理器', era: 7, year: '1971年', cat: 'compute',
+    desc: '把整台计算机的运算核心集成到一枚芯片上，计算能力开始可以被嵌入任何设备。', pre: ['ic', 'lithography'] },
+  { id: 'pc', name: '个人电脑', era: 7, year: '1977年', cat: 'compute',
+    desc: '算力交到个人手中，软件业、桌面出版与互联网的终端由此出现。', pre: ['microprocessor'] },
+  { id: 'arpanet', name: '阿帕网', era: 7, year: '1969年', cat: 'info',
+    desc: '分组交换网络首次实测，证明网络可以没有中心、可以容忍节点失效。', pre: ['computer', 'telephone'] },
+  { id: 'internet', name: '互联网', era: 7, year: '1983年', cat: 'info',
+    desc: 'TCP/IP 把异质网络互联成一张开放网，信息传输成本趋近于零。', pre: ['arpanet'] },
+  { id: 'web', name: '万维网', era: 7, year: '1989年', cat: 'info',
+    desc: '超链接与浏览器把互联网从专家工具变成大众媒介，发布信息的门槛降到几乎为零。', pre: ['internet', 'pc'] },
+  { id: 'search', name: '搜索引擎', era: 7, year: '1998年', cat: 'info',
+    desc: '用链接关系与统计排序在无序信息中定位答案，成为信息过载时代的基础设施。', pre: ['web', 'internet'] },
+  { id: 'mobile_phone', name: '移动电话', era: 7, year: '1973年', cat: 'info',
+    desc: '蜂窝组网让人可以边移动边通话，通信的对象从地点变成了人。', pre: ['radio', 'ic'] },
+  { id: 'ann', name: '人工神经网络', era: 7, year: '1957年', cat: 'compute',
+    desc: '模仿神经元连接的可训练加权网络，几经起落后成为机器学习的核心范式。', pre: ['info_theory', 'computer'] },
+  { id: 'rocket', name: '火箭', era: 7, year: '1944年', cat: 'mech',
+    desc: '自带氧化剂、不依赖空气的推进方式，是唯一能离开大气层进入轨道的动力。', pre: ['thermodynamics', 'petroleum'] },
+  { id: 'satellite', name: '人造卫星', era: 7, year: '1957年', cat: 'mech',
+    desc: '第一颗人造天体进入近地轨道，通信、导航、气象与遥感从此有了全球视角。', pre: ['rocket'] },
+  { id: 'atomic_clock', name: '原子钟', era: 7, year: '1955年', cat: 'science',
+    desc: '以原子跃迁频率计时，精度提高到数千万年误差一秒，支撑导航、通信与相对论检验。', pre: ['quantum', 'vacuum_tube'] },
+  { id: 'gps', name: '卫星导航', era: 7, year: '1978年', cat: 'info',
+    desc: '用多颗卫星的信号到达时间差解算位置，全球任意地点的时空坐标变得随时可得。', pre: ['satellite', 'atomic_clock'] },
+  { id: 'laser', name: '激光', era: 7, year: '1960年', cat: 'science',
+    desc: '受激辐射产生高度相干、可聚焦的光束，成为测量、切割、通信与核聚变的手段。', pre: ['quantum', 'optics'] },
+  { id: 'fiber', name: '光纤通信', era: 7, year: '1970年', cat: 'info',
+    desc: '以玻璃纤维中的激光脉冲传输数据，长距离带宽成本大幅下降，互联网的物理基石。', pre: ['laser', 'glass'] },
+  { id: 'nuclear_power', name: '核电', era: 7, year: '1954年', cat: 'energy',
+    desc: '控制链式反应释放裂变能发电，是高能量密度、低排放的基荷电力来源。', pre: ['fission', 'steam_engine'] },
+  { id: 'dna', name: 'DNA 双螺旋', era: 7, year: '1953年', cat: 'life',
+    desc: '遗传信息被确认为碱基序列，生物学第一次拥有了可读写的数字化蓝图。', pre: ['xray', 'chemical_industry'] },
+  { id: 'biotech', name: '基因工程', era: 7, year: '1973年', cat: 'life',
+    desc: '限制酶与质粒让基因可被剪切、拼接与表达，生物体成为可编程的生产系统。', pre: ['dna', 'microscope'] },
+  { id: 'solar_cell', name: '太阳能电池', era: 7, year: '1954年', cat: 'energy',
+    desc: '半导体 PN 结把光子直接变成电流，无需燃料与运动部件即可发电。', pre: ['semiconductor', 'quantum'] },
+  { id: 'battery_li', name: '锂离子电池', era: 7, year: '1991年', cat: 'energy',
+    desc: '极高能量密度且可反复充放，让移动电子设备与电动汽车同时成为可能。', pre: ['modern_chem', 'chemical_industry'] },
+  { id: 'gpu', name: 'GPU', era: 7, year: '1999年', cat: 'compute',
+    desc: '为图形计算设计的并行处理器，意外成为深度学习所需的算力引擎。', pre: ['microprocessor', 'pc'] },
+
+  /* ── 8 智能时代 ─────────────────────────────── */
+  { id: 'big_data', name: '大数据', era: 8, year: '2005年', cat: 'compute',
+    desc: '数据量超过单机处理能力后，分布式存储与计算成为基础设施，数据本身变成生产资料。', pre: ['internet', 'search'] },
+  { id: 'cloud', name: '云计算', era: 8, year: '2006年', cat: 'compute',
+    desc: '算力与存储以服务形式按需租用，计算像水电一样脱离了具体硬件。', pre: ['big_data', 'internet'] },
+  { id: 'smartphone', name: '智能手机', era: 8, year: '2007年', cat: 'compute',
+    desc: '触屏、传感器与移动网络集成在一台随身计算机里，数十亿人同时获得联网终端。', pre: ['mobile_phone', 'web', 'microprocessor'] },
+  { id: 'mobile_internet', name: '移动互联网', era: 8, year: '2007年', cat: 'info',
+    desc: '上网从固定在桌前的行为变成随时在线的常态，服务、支付与社交随之全部重构。', pre: ['smartphone', 'fiber', 'web'] },
+  { id: 'deep_learning', name: '深度学习', era: 8, year: '2012年', cat: 'compute',
+    desc: '深层网络、海量数据与 GPU 算力三者汇合，机器在感知任务上首次接近并超越人类。', pre: ['ann', 'gpu', 'big_data'] },
+  { id: 'llm', name: '大语言模型', era: 8, year: '2020年', cat: 'compute',
+    desc: '在超大规模文本上训练的语言系统，把自然语言直接当作编程接口，知识工作开始被改写。', pre: ['deep_learning', 'cloud'] },
+  { id: 'robotics', name: '机器人', era: 8, year: '2010年', cat: 'mech',
+    desc: '感知、决策与执行合一，机器开始承担在非结构化环境中操作物理世界的任务。', pre: ['deep_learning', 'electric_motor', 'microprocessor'] },
+  { id: 'agents', name: '自主智能体', era: 8, year: '2024年', cat: 'compute',
+    desc: '模型可以规划多步任务、调用工具并自我纠错，AI 由「回答」走向「执行」。', pre: ['llm', 'robotics'] },
+  { id: 'agi', name: '通用人工智能（目标）', era: 8, year: '前沿', cat: 'compute',
+    desc: '在广泛任务上达到或超过人类水平并能自主迁移学习的智能系统，仍是尚未实现的目标。', pre: ['agents'] },
+  { id: 'blockchain', name: '区块链', era: 8, year: '2009年', cat: 'info',
+    desc: '用密码学与共识算法在无中心的环境下达成可信账本，价值转移第一次可以不经中介。', pre: ['internet', 'info_theory'] },
+  { id: 'crispr', name: '基因编辑', era: 8, year: '2012年', cat: 'life',
+    desc: '可编程的核酸酶能精确剪切任意基因位点，改写基因组从偶然变成定向操作。', pre: ['biotech', 'dna'] },
+  { id: 'mrna', name: 'mRNA 疫苗', era: 8, year: '2020年', cat: 'life',
+    desc: '把 mRNA 直接送入人体当作蛋白质合成指令，疫苗设计周期从数年压缩到数周。', pre: ['biotech'] },
+  { id: 'pv', name: '光伏发电', era: 8, year: '2010年', cat: 'energy',
+    desc: '成本快速下降的太阳能发电开始在最便宜的新增电源中占优，能源结构转向分布式。', pre: ['solar_cell', 'grid'] },
+  { id: 'ev', name: '电动汽车', era: 8, year: '2008年', cat: 'mech',
+    desc: '三电系统取代燃油动力，汽车从机械产品变成带轮子的智能终端。', pre: ['automobile', 'battery_li', 'grid'] },
+  { id: 'autonomous', name: '自动驾驶', era: 8, year: '2015年', cat: 'mech',
+    desc: '传感器与控制算法协同处理驾驶任务，不同系统的适用条件和自动化程度差异很大。', pre: ['ev', 'deep_learning', 'laser', 'gps'] },
+  { id: 'quantum_computing', name: '量子计算', era: 8, year: '2019年', cat: 'compute',
+    desc: '利用叠加与纠缠并行处理状态空间，在特定问题上具备经典计算难以企及的优势。', pre: ['quantum', 'laser', 'lithography'] },
+  { id: 'fusion', name: '可控核聚变', era: 8, year: '2022年', cat: 'energy',
+    desc: '用磁约束或激光惯性约束点燃可控的聚变反应，目标是一劳永逸地解决能源问题。', pre: ['fission', 'laser'] },
+  { id: 'reusable_rocket', name: '可回收火箭', era: 8, year: '2015年', cat: 'mech',
+    desc: '一级火箭垂直回收并复用，把进入轨道的成本降低一个数量级，航天开始具有经济性。', pre: ['rocket', 'microprocessor'] },
+  { id: 'mars', name: '地外定居（构想）', era: 8, year: '2020s', cat: 'mech',
+    desc: '深空探测已在进行，但在地球之外建立可长期自给的定居点仍是设想。', pre: ['reusable_rocket', 'robotics'] },
+];
+const EXTRA = [{"id": "ext0", "era": 0, "name": "骨角加工", "cat": "material", "desc": "骨角可以磨出细尖，也能钻孔，用来制作针和钩。", "pre": ["stone"], "year": "史前"}, {"id": "ext1", "era": 0, "name": "捻绳", "cat": "material", "desc": "短纤维加捻后互相抱紧，接成能承受拉力的长绳。", "pre": ["weaving"], "year": "史前"}, {"id": "ext2", "era": 0, "name": "天然黏合剂", "cat": "material", "desc": "树脂等黏性材料能把石片固定在木柄上，形成复合工具。", "pre": ["fire"], "year": "史前"}, {"id": "ext3", "era": 1, "name": "磨制石器", "cat": "material", "desc": "反复研磨让刃口更规整，石斧更适合加工木材。", "pre": ["stone"], "year": "早期农业社会"}, {"id": "ext4", "era": 1, "name": "榫卯", "cat": "material", "desc": "凸出的榫嵌入凹槽，木构件靠几何形状相互约束。", "pre": ["ext3"], "year": "早期农业社会"}, {"id": "ext5", "era": 1, "name": "陶窑", "cat": "material", "desc": "围合的窑室减少热量散失，使成批烧制成为可能。", "pre": ["pottery"], "year": "早期农业社会"}, {"id": "ext6", "era": 1, "name": "金属铸造", "cat": "material", "desc": "熔融金属在型腔里凝固，零件形状由铸型决定。", "pre": ["copper"], "year": "早期农业社会"}, {"id": "ext7", "era": 2, "name": "失蜡铸造", "cat": "material", "desc": "蜡模留下复杂空腔，能复制普通分型模难以脱出的细节。", "pre": ["ext6"], "year": "古代"}, {"id": "ext8", "era": 2, "name": "锻造", "cat": "material", "desc": "金属受压发生塑性变形，内部组织和外形一起改变。", "pre": ["iron"], "year": "古代"}, {"id": "ext9", "era": 2, "name": "淬火与回火", "cat": "material", "desc": "快速冷却提高某些钢的硬度，随后回火可减小脆性。", "pre": ["steel"], "year": "古代"}, {"id": "ext10", "era": 2, "name": "砖瓦", "cat": "material", "desc": "烧成的黏土块尺寸较统一，便于重复砌筑和铺屋面。", "pre": ["ext5"], "year": "古代"}, {"id": "ext11", "era": 2, "name": "吹制玻璃", "cat": "material", "desc": "空气撑开软化的玻璃，能制成轻薄的中空容器。", "pre": ["glass"], "year": "古代"}, {"id": "ext12", "era": 3, "name": "瓷器", "cat": "material", "desc": "高温使坯体致密化，釉层形成光滑且易清洁的表面。", "pre": ["ext5"], "year": "中世纪"}, {"id": "ext13", "era": 3, "name": "造纸毛毯", "cat": "material", "desc": "湿纸页在吸水毡上转移和压榨，减少干燥负担。", "pre": ["paper"], "year": "中世纪"}, {"id": "ext14", "era": 4, "name": "光学玻璃", "cat": "material", "desc": "均匀透明的玻璃减少镜片内部的光线偏折误差。", "pre": ["glass"], "year": "近代早期"}, {"id": "ext15", "era": 5, "name": "轧制", "cat": "material", "desc": "旋转的轧辊压薄金属，连续产出板材和型材。", "pre": ["ext8"], "year": "工业革命时期"}, {"id": "ext16", "era": 5, "name": "硫化橡胶", "cat": "material", "desc": "分子链之间建立交联，橡胶受力后更容易恢复原形。", "pre": ["chemical_industry"], "year": "工业革命时期"}, {"id": "ext17", "era": 5, "name": "波特兰水泥", "cat": "material", "desc": "熟料磨成的胶凝材料遇水硬化，成为现代混凝土的基础。", "pre": ["concrete"], "year": "工业革命时期"}, {"id": "ext18", "era": 6, "name": "电解铝", "cat": "material", "desc": "电能驱动铝的工业提取，轻金属进入交通和建筑领域。", "pre": ["grid"], "year": "近代工业时期"}, {"id": "ext19", "era": 6, "name": "铝合金", "cat": "material", "desc": "通过合金化和热处理兼顾轻量与强度，适合飞机结构。", "pre": ["ext18"], "year": "近代工业时期"}, {"id": "ext20", "era": 6, "name": "不锈钢", "cat": "material", "desc": "铬形成薄而致密的钝化膜，提高钢的耐腐蚀性。", "pre": ["steel"], "year": "近代工业时期"}, {"id": "ext21", "era": 6, "name": "合成纤维", "cat": "material", "desc": "聚合物纺成连续细丝，可调整强度、弹性和吸水性。", "pre": ["chemical_industry"], "year": "近代工业时期"}, {"id": "ext22", "era": 6, "name": "高速钢", "cat": "material", "desc": "刀刃在切削升温后仍可保持较高硬度。", "pre": ["steel"], "year": "近代工业时期"}, {"id": "ext23", "era": 6, "name": "硬质合金", "cat": "material", "desc": "硬质颗粒与金属黏结相结合，兼顾耐磨性与韧性。", "pre": ["ext22"], "year": "近代工业时期"}, {"id": "ext24", "era": 7, "name": "钛合金", "cat": "material", "desc": "高比强度与耐腐蚀性使它适合航空结构和植入物。", "pre": ["airplane"], "year": "20世纪后半叶"}, {"id": "ext25", "era": 7, "name": "碳纤维复合材料", "cat": "material", "desc": "纤维承担主要拉力，树脂把载荷传给相邻纤维。", "pre": ["ext21"], "year": "20世纪后半叶"}, {"id": "ext26", "era": 7, "name": "工程塑料", "cat": "material", "desc": "耐热、耐磨的聚合物可制成齿轮、轴套和电器外壳。", "pre": ["plastics"], "year": "20世纪后半叶"}, {"id": "ext27", "era": 7, "name": "钢化玻璃", "cat": "material", "desc": "表面残余压应力使细小裂纹更难扩展。", "pre": ["glass"], "year": "20世纪后半叶"}, {"id": "ext28", "era": 7, "name": "硅橡胶", "cat": "material", "desc": "柔软且耐温的弹性体常用作密封圈和柔性模具。", "pre": ["plastics"], "year": "20世纪后半叶"}, {"id": "ext29", "era": 8, "name": "石墨烯", "cat": "material", "desc": "单层碳原子形成蜂窝晶格，可用于研究二维电子输运。", "pre": ["quantum"], "year": "当代"}, {"id": "ext30", "era": 8, "name": "二维材料叠层", "cat": "material", "desc": "不同薄层按角度叠合，层间相互作用会改变电子性质。", "pre": ["ext29"], "year": "当代"}, {"id": "ext31", "era": 1, "name": "独木舟", "cat": "mech", "desc": "掏空树干减轻自重，保留的船壳排开水产生浮力。", "pre": ["stone"], "year": "早期农业社会"}, {"id": "ext32", "era": 1, "name": "陶轮", "cat": "mech", "desc": "坯料绕轴旋转，双手便能塑出对称的器壁。", "pre": ["wheel"], "year": "早期农业社会"}, {"id": "ext33", "era": 2, "name": "车床", "cat": "mech", "desc": "工件绕轴转动，刀具沿指定方向进给，加工回转表面。", "pre": ["wheel"], "year": "古代"}, {"id": "ext34", "era": 2, "name": "滑轮组", "cat": "mech", "desc": "多段绳索分担载荷，收放更长的绳子来换取较小的力。", "pre": ["lever"], "year": "古代"}, {"id": "ext35", "era": 2, "name": "螺旋传动", "cat": "mech", "desc": "旋转一周前进一个导程，可精细调节轴向位置。", "pre": ["lever"], "year": "古代"}, {"id": "ext36", "era": 2, "name": "螺旋提水器", "cat": "mech", "desc": "倾斜螺旋转动时，一段段水沿轴向抬升。", "pre": ["irrigation"], "year": "古代"}, {"id": "ext37", "era": 3, "name": "凸轮机构", "cat": "mech", "desc": "轮廓的起伏控制从动件位移，水轮可借此带动往复锤。", "pre": ["waterwheel"], "year": "中世纪"}, {"id": "ext38", "era": 3, "name": "擒纵机构", "cat": "mech", "desc": "齿轮逐次释放能量，使钟表按节拍前进。", "pre": ["mech_clock"], "year": "中世纪"}, {"id": "ext39", "era": 4, "name": "测微螺旋", "cat": "mech", "desc": "把微小的直线位移放大成可读的转角。", "pre": ["ext35"], "year": "近代早期"}, {"id": "ext40", "era": 5, "name": "丝杠车床", "cat": "mech", "desc": "主轴与丝杠同步旋转，刀尖便能切出均匀的螺纹。", "pre": ["ext33"], "year": "工业革命时期"}, {"id": "ext41", "era": 5, "name": "镗床", "cat": "mech", "desc": "长刀杆带着刀具修整内孔，蒸汽机汽缸的密封因此改善。", "pre": ["lathe"], "year": "工业革命时期"}, {"id": "ext42", "era": 5, "name": "铣床", "cat": "mech", "desc": "多刃刀具旋转切削，可加工平面、沟槽与复杂轮廓。", "pre": ["lathe"], "year": "工业革命时期"}, {"id": "ext43", "era": 5, "name": "刨床", "cat": "mech", "desc": "刀具与工件相对往复运动，逐行切出平面。", "pre": ["lathe"], "year": "工业革命时期"}, {"id": "ext44", "era": 5, "name": "外径千分尺", "cat": "mech", "desc": "用恒定测力夹住零件，通过螺杆转角读出外径。", "pre": ["ext39"], "year": "工业革命时期"}, {"id": "ext45", "era": 5, "name": "零件互换性", "cat": "mech", "desc": "将尺寸偏差控制在允许范围内，同规格零件可直接替换。", "pre": ["lathe"], "year": "工业革命时期"}, {"id": "ext46", "era": 5, "name": "冲压模具", "cat": "mech", "desc": "凸模和凹模配合，使板材分离、弯曲或拉深。", "pre": ["ext15"], "year": "工业革命时期"}, {"id": "ext47", "era": 5, "name": "安全电梯", "cat": "mech", "desc": "防坠机构降低悬挂失效的风险，高层建筑因而更实用。", "pre": ["ext34"], "year": "工业革命时期"}, {"id": "ext48", "era": 5, "name": "充气轮胎", "cat": "mech", "desc": "压缩空气支撑载荷，柔性胎壁吸收路面冲击。", "pre": ["ext16"], "year": "工业革命时期"}, {"id": "ext49", "era": 6, "name": "磨床", "cat": "mech", "desc": "高速砂轮以大量微小磨粒切削，改善表面质量和尺寸精度。", "pre": ["lathe"], "year": "近代工业时期"}, {"id": "ext50", "era": 6, "name": "量块", "cat": "mech", "desc": "精密研磨的基准块能组合成不同长度，用来校验量具。", "pre": ["ext49"], "year": "近代工业时期"}, {"id": "ext51", "era": 6, "name": "公差与配合", "cat": "mech", "desc": "孔与轴的尺寸区间决定装配后留有间隙还是产生过盈。", "pre": ["ext45"], "year": "近代工业时期"}, {"id": "ext52", "era": 6, "name": "滚动轴承", "cat": "mech", "desc": "滚珠或滚子在内外圈之间运动，减小旋转阻力。", "pre": ["ext45"], "year": "近代工业时期"}, {"id": "ext53", "era": 6, "name": "压铸模具", "cat": "mech", "desc": "金属液在压力下充填金属型腔，适合批量生产薄壁壳体。", "pre": ["ext6"], "year": "近代工业时期"}, {"id": "ext54", "era": 6, "name": "注塑模具", "cat": "mech", "desc": "熔融塑料充入型腔，冷却后开模顶出。分型面影响脱模与外观。", "pre": ["plastics"], "year": "近代工业时期"}, {"id": "ext55", "era": 6, "name": "级进模", "cat": "mech", "desc": "料带每次前进一个步距，在不同工位依次完成多道工序。", "pre": ["ext46"], "year": "近代工业时期"}, {"id": "ext56", "era": 6, "name": "电弧焊", "cat": "mech", "desc": "电弧提供局部热量，使接头处的金属熔合。", "pre": ["grid"], "year": "近代工业时期"}, {"id": "ext57", "era": 6, "name": "电气化地铁", "cat": "mech", "desc": "电力牵引减少隧道内的燃烧废气，适合高密度通勤。", "pre": ["electric_motor"], "year": "近代工业时期"}, {"id": "ext58", "era": 6, "name": "喷气发动机", "cat": "mech", "desc": "发动机加速气流并向后排出，飞机获得向前的推力。", "pre": ["thermodynamics"], "year": "近代工业时期"}, {"id": "ext59", "era": 7, "name": "数控机床", "cat": "mech", "desc": "数字指令指定刀具轨迹，换零件时可以更换加工程序。", "pre": ["lathe"], "year": "20世纪后半叶"}, {"id": "ext60", "era": 7, "name": "计算机数控CNC", "cat": "mech", "desc": "计算机实时插补各轴的位置，把离散坐标连成连续轨迹。", "pre": ["ext59"], "year": "20世纪后半叶"}, {"id": "ext61", "era": 7, "name": "五轴联动", "cat": "mech", "desc": "直线轴与旋转轴协调运动，刀具能沿曲面不断改变姿态。", "pre": ["ext60", "ext42"], "year": "20世纪后半叶"}, {"id": "ext62", "era": 7, "name": "电火花成形", "cat": "mech", "desc": "电极与导电工件之间的脉冲放电去除材料，可加工淬硬型腔。", "pre": ["grid"], "year": "20世纪后半叶"}, {"id": "ext63", "era": 7, "name": "线切割", "cat": "mech", "desc": "移动的细电极丝切出贯穿轮廓，常用于加工冲裁模零件。", "pre": ["ext62", "ext59"], "year": "20世纪后半叶"}, {"id": "ext64", "era": 7, "name": "三坐标测量机", "cat": "mech", "desc": "测头采集空间点，再拟合出平面、圆柱和孔位。", "pre": ["ext50", "computer"], "year": "20世纪后半叶"}, {"id": "ext65", "era": 7, "name": "热流道", "cat": "mech", "desc": "加热流道使塑料在模内保持熔融，减少凝固的浇道废料。", "pre": ["ext54", "ext26"], "year": "20世纪后半叶"}, {"id": "ext66", "era": 7, "name": "加工中心", "cat": "mech", "desc": "自动换刀让铣、钻、镗等工序在一次装夹中连续完成。", "pre": ["ext60"], "year": "20世纪后半叶"}, {"id": "ext67", "era": 7, "name": "工业机械臂", "cat": "mech", "desc": "多个可控关节带动末端工具，重复执行抓取和焊接动作。", "pre": ["computer"], "year": "20世纪后半叶"}, {"id": "ext68", "era": 7, "name": "高速铁路", "cat": "mech", "desc": "线路、车辆、供电和信号协同设计，让列车高速稳定运行。", "pre": ["railway"], "year": "20世纪后半叶"}, {"id": "ext69", "era": 7, "name": "磁悬浮列车", "cat": "mech", "desc": "磁力支撑或导向车体，减小轮轨直接接触。", "pre": ["electromagnetism"], "year": "20世纪后半叶"}, {"id": "ext70", "era": 7, "name": "载人航天", "cat": "mech", "desc": "飞行器增加生命保障和安全返回能力，把人送入太空。", "pre": ["rocket"], "year": "20世纪后半叶"}, {"id": "ext71", "era": 7, "name": "载人登月", "cat": "mech", "desc": "月球轨道交会让登月舱单独着陆，再把航天员送回轨道。", "pre": ["ext70", "rocket"], "year": "20世纪后半叶"}, {"id": "ext72", "era": 7, "name": "空间站", "cat": "mech", "desc": "长期在轨的平台可以轮换乘员，持续开展微重力实验。", "pre": ["ext70"], "year": "20世纪后半叶"}, {"id": "ext73", "era": 7, "name": "空间望远镜", "cat": "mech", "desc": "将望远镜送到大气层外，可观测地面难以接收的波段。", "pre": ["satellite"], "year": "20世纪后半叶"}, {"id": "ext74", "era": 7, "name": "行星探测器", "cat": "mech", "desc": "探测器通过飞掠、环绕或着陆，在近处测量其他行星。", "pre": ["satellite"], "year": "20世纪后半叶"}, {"id": "ext75", "era": 7, "name": "增材制造", "cat": "mech", "desc": "按截面逐层堆积材料，3D打印可形成刀具难以触及的内部通道。", "pre": ["ext60"], "year": "20世纪后半叶"}, {"id": "ext76", "era": 8, "name": "金属3D打印", "cat": "mech", "desc": "逐层熔合金属材料，可把多个零件整合成一个复杂结构。", "pre": ["ext75"], "year": "当代"}, {"id": "ext77", "era": 8, "name": "随形冷却模具", "cat": "mech", "desc": "冷却通道沿型腔曲面布置，让不同区域更均匀地散热。", "pre": ["ext76", "ext54"], "year": "当代"}, {"id": "ext78", "era": 8, "name": "协作机器人", "cat": "mech", "desc": "力和位置传感器帮助机械臂感知接触，支持人机共用工位。", "pre": ["ext67", "ext104"], "year": "当代"}, {"id": "ext79", "era": 7, "name": "火星漫游探测", "cat": "mech", "desc": "移动平台可在不同地点观察岩层，比较地质环境。", "pre": ["ext74"], "year": "20世纪后半叶"}, {"id": "ext80", "era": 2, "name": "算筹", "cat": "compute", "desc": "用筹棍的位置表示数位，移动筹棍完成运算。", "pre": ["counting"], "year": "古代"}, {"id": "ext81", "era": 3, "name": "算盘", "cat": "compute", "desc": "在固定档位上拨珠，用珠的位置保存中间结果。", "pre": ["ext80"], "year": "中世纪"}, {"id": "ext82", "era": 4, "name": "机械计算器", "cat": "compute", "desc": "齿轮转满一圈触发相邻位进位，把加法变成机械动作。", "pre": ["gear"], "year": "近代早期"}, {"id": "ext83", "era": 5, "name": "穿孔卡片", "cat": "compute", "desc": "孔位决定哪些经线被提起，同一组卡片可以反复织出花纹。", "pre": ["power_loom"], "year": "工业革命时期"}, {"id": "ext84", "era": 5, "name": "分析机设计", "cat": "compute", "desc": "巴贝奇设想把存储、运算和程序控制分开，生前未造出完整机器。", "pre": ["ext82"], "year": "工业革命时期"}, {"id": "ext85", "era": 5, "name": "布尔代数", "cat": "compute", "desc": "用与、或、非描述逻辑关系，后来用于设计数字电路。", "pre": ["algebra"], "year": "工业革命时期"}, {"id": "ext86", "era": 6, "name": "逻辑电路", "cat": "compute", "desc": "开关的通断表示真假，多个开关组合实现逻辑运算。", "pre": ["ext85"], "year": "近代工业时期"}, {"id": "ext87", "era": 6, "name": "可计算性理论", "cat": "compute", "desc": "用抽象机器描述算法，也揭示有些问题无法由通用算法解决。", "pre": ["math"], "year": "近代工业时期"}, {"id": "ext88", "era": 7, "name": "存储程序架构", "cat": "compute", "desc": "指令和数据都放在存储器中，机器可依次取出指令执行。", "pre": ["computer"], "year": "20世纪后半叶"}, {"id": "ext89", "era": 7, "name": "操作系统", "cat": "compute", "desc": "在多个程序间分配处理器时间、内存和设备。", "pre": ["ext88"], "year": "20世纪后半叶"}, {"id": "ext90", "era": 7, "name": "编译器", "cat": "compute", "desc": "将源代码翻译成机器或其他运行环境可以执行的指令。", "pre": ["programming"], "year": "20世纪后半叶"}, {"id": "ext91", "era": 7, "name": "磁盘存储", "cat": "compute", "desc": "磁头定位到旋转盘片上的不同区域，不必从开头顺序读取。", "pre": ["computer"], "year": "20世纪后半叶"}, {"id": "ext92", "era": 7, "name": "动态内存", "cat": "compute", "desc": "用电容的电荷状态记录比特，需要周期性刷新。", "pre": ["ic"], "year": "20世纪后半叶"}, {"id": "ext93", "era": 7, "name": "闪存", "cat": "compute", "desc": "断电后仍能保留电荷状态，适合存储照片和程序。", "pre": ["ic"], "year": "20世纪后半叶"}, {"id": "ext94", "era": 7, "name": "固态硬盘", "cat": "compute", "desc": "控制器把读写请求分配到闪存芯片，并均衡各区域磨损。", "pre": ["ext93"], "year": "20世纪后半叶"}, {"id": "ext95", "era": 7, "name": "关系数据库", "cat": "compute", "desc": "用表、键和查询组织数据，可跨表查找相关记录。", "pre": ["ext91"], "year": "20世纪后半叶"}, {"id": "ext96", "era": 7, "name": "图形用户界面", "cat": "compute", "desc": "窗口、图标和指针让用户直接操作屏幕上的对象。", "pre": ["ext89"], "year": "20世纪后半叶"}, {"id": "ext97", "era": 7, "name": "计算机辅助设计CAD", "cat": "compute", "desc": "用几何元素描述零件，修改模型即可更新相关视图。", "pre": ["ext96"], "year": "20世纪后半叶"}, {"id": "ext98", "era": 7, "name": "参数化建模", "cat": "compute", "desc": "尺寸和约束保存设计意图，改变孔径时相关结构一起更新。", "pre": ["ext97"], "year": "20世纪后半叶"}, {"id": "ext99", "era": 7, "name": "计算机辅助制造CAM", "cat": "compute", "desc": "从几何模型和加工策略计算刀具路径，再转换成机床指令。", "pre": ["ext59", "ext97"], "year": "20世纪后半叶"}, {"id": "ext100", "era": 7, "name": "有限元分析", "cat": "compute", "desc": "将复杂结构划分成小单元，近似求出各处位移和应力。", "pre": ["calculus"], "year": "20世纪后半叶"}, {"id": "ext101", "era": 7, "name": "工程仿真CAE", "cat": "compute", "desc": "在制作样机前，预测零件受力、受热和流体作用下的表现。", "pre": ["ext100"], "year": "20世纪后半叶"}, {"id": "ext102", "era": 7, "name": "注塑模流分析", "cat": "compute", "desc": "模拟塑料在型腔中的流动，预测熔接痕、困气与翘曲。", "pre": ["ext101", "ext54"], "year": "20世纪后半叶"}, {"id": "ext103", "era": 7, "name": "机器学习", "cat": "compute", "desc": "利用样本调整模型，使它能对未见过的数据作出预测。", "pre": ["computer"], "year": "20世纪后半叶"}, {"id": "ext104", "era": 7, "name": "计算机视觉", "cat": "compute", "desc": "从图像提取边缘、形状和语义，可用于发现表面缺陷。", "pre": ["ext103"], "year": "20世纪后半叶"}, {"id": "ext105", "era": 7, "name": "卷积神经网络", "cat": "compute", "desc": "同一组局部特征检测器在图像各处重复使用，减少参数数量。", "pre": ["ann"], "year": "20世纪后半叶"}, {"id": "ext106", "era": 7, "name": "虚拟机", "cat": "compute", "desc": "在物理机器上提供相互隔离的运行环境。", "pre": ["ext89"], "year": "20世纪后半叶"}, {"id": "ext107", "era": 8, "name": "多核处理器", "cat": "compute", "desc": "多个计算核心可同时处理不同任务，共享部分缓存和内存。", "pre": ["microprocessor"], "year": "当代"}, {"id": "ext108", "era": 8, "name": "容器化应用", "cat": "compute", "desc": "应用共享主机内核，依靠隔离机制分别管理进程和文件。", "pre": ["ext106"], "year": "当代"}, {"id": "ext109", "era": 8, "name": "数字孪生", "cat": "compute", "desc": "用现场传感数据更新实体的数字模型，对比真实与预测状态。", "pre": ["ext101", "ext140"], "year": "当代"}, {"id": "ext110", "era": 8, "name": "Transformer", "cat": "compute", "desc": "注意力机制让每个位置按内容汇集其他位置的信息。", "pre": ["deep_learning"], "year": "当代"}, {"id": "ext111", "era": 8, "name": "扩散模型", "cat": "compute", "desc": "学习逐步去除噪声，可以从随机起点生成图像。", "pre": ["deep_learning"], "year": "当代"}, {"id": "ext112", "era": 8, "name": "多模态模型", "cat": "compute", "desc": "把图像、文字或声音映射到可以互相关联的表示空间。", "pre": ["ext110"], "year": "当代"}, {"id": "ext113", "era": 8, "name": "视觉质量检测", "cat": "compute", "desc": "将产品图像与标准特征比较，标记划痕、缺件和尺寸异常。", "pre": ["ext104", "deep_learning"], "year": "当代"}, {"id": "ext114", "era": 1, "name": "印章", "cat": "info", "desc": "在泥块上重复压出标记，标识货物来源和封存状态。", "pre": ["counting"], "year": "早期农业社会"}, {"id": "ext115", "era": 2, "name": "书籍装订", "cat": "info", "desc": "纸页按次序连接成册，查找某一段内容更方便。", "pre": ["writing"], "year": "古代"}, {"id": "ext116", "era": 2, "name": "邮驿系统", "cat": "info", "desc": "沿途更换信使和马匹，让消息跨越更远距离。", "pre": ["writing"], "year": "古代"}, {"id": "ext117", "era": 3, "name": "木版套色", "cat": "info", "desc": "不同版面分次印刷，靠定位标记让各色图案对齐。", "pre": ["paper"], "year": "中世纪"}, {"id": "ext118", "era": 4, "name": "工程制图", "cat": "info", "desc": "用视图、剖面和尺寸把立体结构传给制造者。", "pre": ["geometry"], "year": "近代早期"}, {"id": "ext119", "era": 4, "name": "海图", "cat": "info", "desc": "把岸线、水深和障碍物标在同一坐标框架内。", "pre": ["navigation"], "year": "近代早期"}, {"id": "ext120", "era": 5, "name": "画法几何", "cat": "info", "desc": "用互相垂直的投影面表达空间点、线、面之间的关系。", "pre": ["ext118"], "year": "工业革命时期"}, {"id": "ext121", "era": 5, "name": "海底电缆", "cat": "info", "desc": "绝缘层保护海底导体，让电信号跨海传输。", "pre": ["telegraph"], "year": "工业革命时期"}, {"id": "ext122", "era": 6, "name": "电影", "cat": "info", "desc": "连续记录和播放一组画面，使观众感知运动。", "pre": ["photography"], "year": "近代工业时期"}, {"id": "ext123", "era": 6, "name": "录音", "cat": "info", "desc": "声波转换成可保存的物理变化，播放时再还原声音。", "pre": ["telephone"], "year": "近代工业时期"}, {"id": "ext124", "era": 6, "name": "广播", "cat": "info", "desc": "同一个发射源向许多接收机传递声音。", "pre": ["radio"], "year": "近代工业时期"}, {"id": "ext125", "era": 7, "name": "卫星通信", "cat": "info", "desc": "轨道上的中继设备把信号送到地平线以外。", "pre": ["satellite"], "year": "20世纪后半叶"}, {"id": "ext126", "era": 7, "name": "遥感", "cat": "info", "desc": "不接触目标就能测量其反射或发射的辐射，追踪地表变化。", "pre": ["satellite"], "year": "20世纪后半叶"}, {"id": "ext127", "era": 7, "name": "数字音频", "cat": "info", "desc": "定时采样并量化声波，使声音可以复制和编辑。", "pre": ["info_theory"], "year": "20世纪后半叶"}, {"id": "ext128", "era": 7, "name": "数据压缩", "cat": "info", "desc": "利用重复结构或感知特性减少存储和传输的数据量。", "pre": ["info_theory"], "year": "20世纪后半叶"}, {"id": "ext129", "era": 7, "name": "数码摄影", "cat": "info", "desc": "感光阵列把光转为电信号，图像以数字形式保存。", "pre": ["transistor"], "year": "20世纪后半叶"}, {"id": "ext130", "era": 7, "name": "分组交换", "cat": "info", "desc": "消息拆成小包共享传输线路，到达后再重组。", "pre": ["computer"], "year": "20世纪后半叶"}, {"id": "ext131", "era": 7, "name": "以太网", "cat": "info", "desc": "使用帧和设备地址在局域网中交换数据。", "pre": ["ext130"], "year": "20世纪后半叶"}, {"id": "ext132", "era": 7, "name": "域名系统", "cat": "info", "desc": "分层查询把易读的站点名称映射到网络地址。", "pre": ["internet"], "year": "20世纪后半叶"}, {"id": "ext133", "era": 7, "name": "电子邮件", "cat": "info", "desc": "邮件服务器存储并转发信件，双方无需同时在线。", "pre": ["internet"], "year": "20世纪后半叶"}, {"id": "ext134", "era": 7, "name": "网页浏览器", "cat": "info", "desc": "读取网页、解析结构和样式，再排版成可交互的界面。", "pre": ["web"], "year": "20世纪后半叶"}, {"id": "ext135", "era": 7, "name": "蓝牙", "cat": "info", "desc": "近距离无线链路让耳机、键盘等设备交换数据。", "pre": ["radio"], "year": "20世纪后半叶"}, {"id": "ext136", "era": 7, "name": "Wi-Fi", "cat": "info", "desc": "无线接入点把本地设备接入网络，减少固定布线。", "pre": ["ext131"], "year": "20世纪后半叶"}, {"id": "ext137", "era": 8, "name": "4G通信", "cat": "info", "desc": "以分组数据承载移动业务，支持流畅的移动视频。", "pre": ["mobile_phone"], "year": "当代"}, {"id": "ext138", "era": 8, "name": "5G通信", "cat": "info", "desc": "灵活分配无线资源，适应高速传输和大量设备连接。", "pre": ["ext137"], "year": "当代"}, {"id": "ext139", "era": 8, "name": "低轨卫星互联网", "cat": "info", "desc": "多颗低轨卫星接力覆盖地面，终端在卫星间切换。", "pre": ["ext125"], "year": "当代"}, {"id": "ext140", "era": 8, "name": "物联网", "cat": "info", "desc": "设备通过网络报告状态，使远程监测和联动控制成为可能。", "pre": ["internet"], "year": "当代"}, {"id": "ext141", "era": 1, "name": "木炭", "cat": "energy", "desc": "缺氧加热木材得到富碳燃料，便于储运和集中供热。", "pre": ["fire"], "year": "早期农业社会"}, {"id": "ext142", "era": 2, "name": "油灯", "cat": "energy", "desc": "灯芯靠毛细作用输送燃料，维持较稳定的照明。", "pre": ["fire"], "year": "古代"}, {"id": "ext143", "era": 3, "name": "风力提水", "cat": "energy", "desc": "风轮驱动提水装置，把水送往农田或排出低地。", "pre": ["windmill"], "year": "中世纪"}, {"id": "ext144", "era": 5, "name": "焦炭冶铁", "cat": "energy", "desc": "焦炭在高炉里提供热量，并支撑炉料保持气流通道。", "pre": ["blast_furnace"], "year": "工业革命时期"}, {"id": "ext145", "era": 5, "name": "制冷循环", "cat": "energy", "desc": "制冷剂蒸发时吸热、冷凝时放热，把热量从冷处搬到热处。", "pre": ["thermodynamics"], "year": "工业革命时期"}, {"id": "ext146", "era": 5, "name": "燃料电池", "cat": "energy", "desc": "持续输入反应物，利用电化学过程直接输出电能。", "pre": ["battery"], "year": "工业革命时期"}, {"id": "ext147", "era": 5, "name": "铅酸蓄电池", "cat": "energy", "desc": "可逆电化学反应让电池能够反复充放电。", "pre": ["battery"], "year": "工业革命时期"}, {"id": "ext148", "era": 6, "name": "水力发电", "cat": "energy", "desc": "水流推动水轮机转动，再带动发电机。", "pre": ["generator"], "year": "近代工业时期"}, {"id": "ext149", "era": 6, "name": "风力发电", "cat": "energy", "desc": "叶片提取气流的机械能，转轴把动力传给发电机。", "pre": ["generator"], "year": "近代工业时期"}, {"id": "ext150", "era": 6, "name": "蒸汽轮机", "cat": "energy", "desc": "蒸汽连续流过多级叶片，带动转轴高速旋转。", "pre": ["generator", "thermodynamics"], "year": "近代工业时期"}, {"id": "ext151", "era": 6, "name": "抽水蓄能", "cat": "energy", "desc": "低负荷时把水抽到高处，需要电力时再放水发电。", "pre": ["ext148"], "year": "近代工业时期"}, {"id": "ext152", "era": 6, "name": "电冰箱", "cat": "energy", "desc": "隔热箱体减少热量进入，制冷系统把内部热量排到室内。", "pre": ["ext145"], "year": "近代工业时期"}, {"id": "ext153", "era": 6, "name": "空调", "cat": "energy", "desc": "热交换器调节空气温度，降温时还可凝结部分水汽。", "pre": ["ext145"], "year": "近代工业时期"}, {"id": "ext154", "era": 6, "name": "热泵", "cat": "energy", "desc": "从环境中吸收热量送入建筑，电力主要用于搬运热量。", "pre": ["ext145"], "year": "近代工业时期"}, {"id": "ext155", "era": 6, "name": "电动洗衣机", "cat": "energy", "desc": "电机带动波轮或滚筒，使衣物与洗涤液反复相对运动。", "pre": ["electric_motor"], "year": "近代工业时期"}, {"id": "ext156", "era": 7, "name": "电力电子", "cat": "energy", "desc": "用半导体开关调节电压、电流和频率。", "pre": ["transistor"], "year": "20世纪后半叶"}, {"id": "ext157", "era": 7, "name": "变频驱动", "cat": "energy", "desc": "调整供电频率来控制电机转速，让输出跟随负载变化。", "pre": ["ext156"], "year": "20世纪后半叶"}, {"id": "ext158", "era": 7, "name": "高压直流输电", "cat": "energy", "desc": "在两端转换交直流，适合远距离输电和跨海互联。", "pre": ["ext156"], "year": "20世纪后半叶"}, {"id": "ext159", "era": 7, "name": "发光二极管LED", "cat": "energy", "desc": "电子与空穴复合时发光，材料决定发光波段。", "pre": ["semiconductor"], "year": "20世纪后半叶"}, {"id": "ext160", "era": 8, "name": "智能电网", "cat": "energy", "desc": "传感器和通信网络帮助调度系统协调分散电源与负荷。", "pre": ["grid", "ext140"], "year": "当代"}, {"id": "ext161", "era": 8, "name": "电池储能电站", "cat": "energy", "desc": "大量电池模块协同充放电，平衡电力供求的短时波动。", "pre": ["battery_li"], "year": "当代"}, {"id": "ext162", "era": 8, "name": "固态电池研发", "cat": "energy", "desc": "固体电解质传导离子，界面接触和规模制造仍是研究重点。", "pre": ["battery_li"], "year": "当代"}, {"id": "ext163", "era": 0, "name": "熟食加工", "cat": "life", "desc": "加热使部分食物更容易咀嚼和消化，也改变了食物的风味。", "pre": ["fire"], "year": "史前"}, {"id": "ext164", "era": 1, "name": "粮食储藏", "cat": "life", "desc": "干燥和隔湿减少收获后的损耗，让粮食跨季节保存。", "pre": ["agriculture"], "year": "早期农业社会"}, {"id": "ext165", "era": 1, "name": "选种", "cat": "life", "desc": "留下具有理想性状的种子，长期积累改变作物群体。", "pre": ["agriculture"], "year": "早期农业社会"}, {"id": "ext166", "era": 1, "name": "畜力耕作", "cat": "life", "desc": "利用牲畜牵引农具，扩大单人可以耕作的面积。", "pre": ["domestication"], "year": "早期农业社会"}, {"id": "ext167", "era": 2, "name": "梯田", "cat": "life", "desc": "把坡面分成较平的田块，减缓径流并保存土壤。", "pre": ["irrigation"], "year": "古代"}, {"id": "ext168", "era": 2, "name": "城市排水", "cat": "life", "desc": "沟渠把积水引出居住区，减少低洼地带的积涝。", "pre": ["aqueduct"], "year": "古代"}, {"id": "ext169", "era": 2, "name": "嫁接", "cat": "life", "desc": "把一种植物的枝芽接到另一株的根系上，保留优良品种。", "pre": ["ext165"], "year": "古代"}, {"id": "ext170", "era": 3, "name": "水稻梯级灌溉", "cat": "life", "desc": "上下相连的田块分配山地来水，兼顾蓄水与排水。", "pre": ["irrigation"], "year": "中世纪"}, {"id": "ext171", "era": 4, "name": "玻璃温室", "cat": "life", "desc": "透光围护结构减少热量散失，延长作物生长期。", "pre": ["glass"], "year": "近代早期"}, {"id": "ext172", "era": 5, "name": "现代麻醉", "cat": "life", "desc": "手术期间可以调控痛觉与意识，使复杂手术成为可能。", "pre": ["medicine"], "year": "工业革命时期"}, {"id": "ext173", "era": 5, "name": "外科消毒", "cat": "life", "desc": "减少器械和手术环境中的微生物，降低伤口感染风险。", "pre": ["germ_theory"], "year": "工业革命时期"}, {"id": "ext174", "era": 5, "name": "细胞学说", "cat": "life", "desc": "动植物由细胞构成，为比较不同生物的组织提供共同尺度。", "pre": ["microscope"], "year": "工业革命时期"}, {"id": "ext175", "era": 5, "name": "遗传规律", "cat": "life", "desc": "从后代性状的统计比例中，发现遗传因子分离的规律。", "pre": ["ext165"], "year": "工业革命时期"}, {"id": "ext176", "era": 5, "name": "机械收割", "cat": "life", "desc": "刀片和输送机构连续处理作物，缩短集中收获所需的时间。", "pre": ["agriculture"], "year": "工业革命时期"}, {"id": "ext177", "era": 5, "name": "现代下水道", "cat": "life", "desc": "地下管网收集并输送污水，减少其与饮用水的接触。", "pre": ["ext168"], "year": "工业革命时期"}, {"id": "ext178", "era": 6, "name": "污水处理", "cat": "life", "desc": "沉降、过滤等过程降低污水中的悬浮物和污染负荷。", "pre": ["ext177"], "year": "近代工业时期"}, {"id": "ext179", "era": 6, "name": "现代自来水", "cat": "life", "desc": "净水设施和加压管网把处理后的水送到用户端。", "pre": ["aqueduct"], "year": "近代工业时期"}, {"id": "ext180", "era": 6, "name": "血型与输血", "cat": "life", "desc": "血型识别解释了部分输血反应，使相容性判断成为可能。", "pre": ["circulation"], "year": "近代工业时期"}, {"id": "ext181", "era": 6, "name": "心电图", "cat": "life", "desc": "从体表记录心脏电活动随时间的变化。", "pre": ["electromagnetism"], "year": "近代工业时期"}, {"id": "ext182", "era": 6, "name": "农用拖拉机", "cat": "life", "desc": "一台动力机械可以牵引或驱动多种农具。", "pre": ["internal_combustion"], "year": "近代工业时期"}, {"id": "ext183", "era": 6, "name": "联合收割机", "cat": "life", "desc": "将收割、脱粒和清选整合到连续作业流程。", "pre": ["ext176"], "year": "近代工业时期"}, {"id": "ext184", "era": 6, "name": "无土栽培", "cat": "life", "desc": "由营养液提供矿质元素，根系可脱离传统土壤生长。", "pre": ["ext171"], "year": "近代工业时期"}, {"id": "ext185", "era": 7, "name": "器官移植", "cat": "life", "desc": "外科重建与免疫管理共同维持移植器官的功能。", "pre": ["medicine"], "year": "20世纪后半叶"}, {"id": "ext186", "era": 7, "name": "CT成像", "cat": "life", "desc": "从多个方向测量射线衰减，计算重建人体截面。", "pre": ["xray", "computer"], "year": "20世纪后半叶"}, {"id": "ext187", "era": 7, "name": "磁共振成像MRI", "cat": "life", "desc": "通过磁场中的核磁共振信号区分不同组织。", "pre": ["electromagnetism"], "year": "20世纪后半叶"}, {"id": "ext188", "era": 7, "name": "超声成像", "cat": "life", "desc": "根据声波从不同组织界面返回的时间推算深度。", "pre": ["ext233"], "year": "20世纪后半叶"}, {"id": "ext189", "era": 7, "name": "柔性光纤内镜", "cat": "life", "desc": "细光纤束传递图像，医生可观察弯曲通道内的组织。", "pre": ["optics"], "year": "20世纪后半叶"}, {"id": "ext190", "era": 7, "name": "人工耳蜗", "cat": "life", "desc": "处理器将声音编码为电信号，刺激听觉神经。", "pre": ["ic", "electromagnetism"], "year": "20世纪后半叶"}, {"id": "ext191", "era": 7, "name": "滴灌", "cat": "life", "desc": "通过滴头把少量水送到作物根区，降低无效蒸发。", "pre": ["irrigation"], "year": "20世纪后半叶"}, {"id": "ext192", "era": 7, "name": "精准农业", "cat": "life", "desc": "将田块位置与土壤和产量数据对应，按区域调节投入。", "pre": ["gps"], "year": "20世纪后半叶"}, {"id": "ext193", "era": 8, "name": "垂直农场", "cat": "life", "desc": "多层栽培架配合人工照明，在有限地面面积上扩展种植空间。", "pre": ["ext184", "ext159"], "year": "当代"}, {"id": "ext194", "era": 8, "name": "脑机接口研究", "cat": "life", "desc": "从神经信号中估计用户的动作意图，用于辅助交流等研究。", "pre": ["ext103"], "year": "当代"}, {"id": "ext195", "era": 8, "name": "手术机器人", "cat": "life", "desc": "医生控制器械，系统将手部动作映射成细小、稳定的运动。", "pre": ["ext67"], "year": "当代"}, {"id": "ext196", "era": 0, "name": "时间观察", "cat": "science", "desc": "太阳和月亮的周期变化为安排活动提供天然参照。", "pre": ["counting"], "year": "史前"}, {"id": "ext197", "era": 2, "name": "土地测量", "cat": "science", "desc": "使用长度和角度确定地块边界，并估计面积。", "pre": ["geometry"], "year": "古代"}, {"id": "ext198", "era": 2, "name": "日晷", "cat": "science", "desc": "太阳方位改变时影子随之移动，刻度把影子位置换成地方时。", "pre": ["astronomy"], "year": "古代"}, {"id": "ext199", "era": 2, "name": "浮力原理", "cat": "science", "desc": "浸入流体的物体受到向上的合力，其大小等于所排流体的重量。", "pre": ["math"], "year": "古代"}, {"id": "ext200", "era": 3, "name": "星盘", "cat": "science", "desc": "用平面投影表示天球，转动刻盘可估算星体的位置和时间。", "pre": ["astronomy"], "year": "中世纪"}, {"id": "ext201", "era": 4, "name": "解析几何", "cat": "science", "desc": "用坐标和方程描述曲线，让几何问题可以通过代数求解。", "pre": ["math"], "year": "近代早期"}, {"id": "ext202", "era": 4, "name": "概率论", "cat": "science", "desc": "用数值描述不确定事件，并计算多个事件之间的关系。", "pre": ["math"], "year": "近代早期"}, {"id": "ext203", "era": 4, "name": "经典力学", "cat": "science", "desc": "把力与运动变化联系起来，可预测机械系统和天体的运动。", "pre": ["calculus"], "year": "近代早期"}, {"id": "ext204", "era": 4, "name": "波动光学", "cat": "science", "desc": "波的传播和叠加解释了衍射与干涉等现象。", "pre": ["optics"], "year": "近代早期"}, {"id": "ext205", "era": 5, "name": "原子论", "cat": "science", "desc": "元素的原子按一定比例组合，解释化学反应中的质量关系。", "pre": ["modern_chem"], "year": "工业革命时期"}, {"id": "ext206", "era": 5, "name": "能量守恒", "cat": "science", "desc": "在孤立系统中，能量可以变换形式，总量保持不变。", "pre": ["thermodynamics"], "year": "工业革命时期"}, {"id": "ext207", "era": 5, "name": "光谱分析", "cat": "science", "desc": "将光按波长展开，通过特征谱线判断物质成分。", "pre": ["ext204"], "year": "工业革命时期"}, {"id": "ext208", "era": 5, "name": "数理统计", "cat": "science", "desc": "从有限样本估计总体特征，并量化估计的不确定性。", "pre": ["ext202"], "year": "工业革命时期"}, {"id": "ext209", "era": 5, "name": "流体力学", "cat": "science", "desc": "用压力、速度和密度描述液体与气体的运动。", "pre": ["ext203"], "year": "工业革命时期"}, {"id": "ext210", "era": 6, "name": "空气动力学", "cat": "science", "desc": "研究气流与物体之间的作用，用于设计机翼和车身。", "pre": ["ext209"], "year": "近代工业时期"}, {"id": "ext211", "era": 6, "name": "超导现象", "cat": "science", "desc": "某些材料冷却到临界温度以下后，直流电阻消失。", "pre": ["thermodynamics"], "year": "近代工业时期"}, {"id": "ext212", "era": 6, "name": "现代宇宙学", "cat": "science", "desc": "把光谱、距离和引力理论结合起来，研究宇宙整体的演化。", "pre": ["ext207", "relativity"], "year": "近代工业时期"}, {"id": "ext213", "era": 6, "name": "射电天文学", "cat": "science", "desc": "接收来自太空的无线电波，观察可见光之外的宇宙。", "pre": ["radio"], "year": "近代工业时期"}, {"id": "ext214", "era": 6, "name": "电子显微镜", "cat": "science", "desc": "用电子束成像，分辨光学显微镜难以看清的细节。", "pre": ["microscope"], "year": "近代工业时期"}, {"id": "ext215", "era": 7, "name": "粒子物理", "cat": "science", "desc": "通过探测器记录的粒子轨迹和能量，研究物质的基本组成。", "pre": ["quantum"], "year": "20世纪后半叶"}, {"id": "ext216", "era": 7, "name": "数值模拟", "cat": "science", "desc": "把连续变化的问题离散化，在计算机上逐步推演系统状态。", "pre": ["computer"], "year": "20世纪后半叶"}, {"id": "ext217", "era": 7, "name": "激光干涉测量", "cat": "science", "desc": "光程差改变干涉条纹，把细微位移转成可测信号。", "pre": ["laser"], "year": "20世纪后半叶"}, {"id": "ext218", "era": 8, "name": "引力波观测", "cat": "science", "desc": "比较两条光路长度的微小变化，探测遥远致密天体合并产生的信号。", "pre": ["ext217"], "year": "当代"}, {"id": "ext219", "era": 8, "name": "系外行星巡天", "cat": "science", "desc": "长期记录大量恒星亮度，寻找行星经过恒星前方产生的周期性变暗。", "pre": ["ext73"], "year": "当代"}, {"id": "ext220", "era": 9, "name": "6G通信", "cat": "info", "desc": "研究方向｜探索通信与环境感知如何共享信号和设备，最终标准仍会演进。", "pre": ["ext138"], "year": "未来探索"}, {"id": "ext221", "era": 9, "name": "量子互联网", "cat": "info", "desc": "研究方向｜尝试在远距离节点之间分发量子态，连接独立的量子设备。", "pre": ["fiber"], "year": "未来探索"}, {"id": "ext222", "era": 9, "name": "商业聚变电站", "cat": "energy", "desc": "工程目标｜除了产生聚变能，还需稳定发电、维护设备并控制成本。", "pre": ["fusion"], "year": "未来探索"}, {"id": "ext223", "era": 9, "name": "太空太阳能电站", "cat": "energy", "desc": "工程设想｜在轨道收集太阳能并远距离传能，面临部署与能量损耗问题。", "pre": ["pv"], "year": "未来探索"}, {"id": "ext224", "era": 9, "name": "戴森群", "cat": "energy", "desc": "思想实验｜设想大量独立轨道设施围绕恒星收集能量，远超现有工程能力。", "pre": ["ext223"], "year": "未来探索"}, {"id": "ext225", "era": 9, "name": "太空电梯", "cat": "mech", "desc": "理论构想｜设想沿超长缆索运输货物，现有材料和部署能力尚不足。", "pre": ["ext25", "ext72"], "year": "未来探索"}, {"id": "ext226", "era": 9, "name": "长期月面基地", "cat": "mech", "desc": "工程目标｜长期居住需要解决能源、辐射防护、补给和设备维修问题。", "pre": ["ext72"], "year": "未来探索"}, {"id": "ext227", "era": 9, "name": "星际探测帆", "cat": "mech", "desc": "理论构想｜借光压推动轻型探测器，长距离通信与减速仍是难题。", "pre": ["ext74"], "year": "未来探索"}, {"id": "ext228", "era": 9, "name": "曲率航行", "cat": "science", "desc": "理论猜想｜研究特殊时空几何的数学性质，尚无已知可行的推进装置。", "pre": ["relativity"], "year": "未来探索"}, {"id": "ext229", "era": 9, "name": "意识上传", "cat": "compute", "desc": "思想实验｜能否复制人的主观体验仍无科学定论，读取神经信号并不等于复制意识。", "pre": ["ext194"], "year": "未来探索"}, {"id": "ext230", "era": 2, "name": "度量衡", "cat": "science", "desc": "用公共基准统一长度、质量和容量，让不同地点的测量可比较。", "pre": ["counting"], "year": "古代"}, {"id": "ext231", "era": 4, "name": "气象观测", "cat": "science", "desc": "持续记录气压、温度和风向，比较天气系统如何变化。", "pre": ["barometer"], "year": "近代早期"}, {"id": "ext232", "era": 5, "name": "干涉测量", "cat": "science", "desc": "两束波叠加形成明暗条纹，可用来比较光程差。", "pre": ["ext204"], "year": "工业革命时期"}, {"id": "ext233", "era": 5, "name": "声学", "cat": "science", "desc": "用振动、频率和波的传播解释音高与共鸣。", "pre": ["ext203"], "year": "工业革命时期"}, {"id": "ext234", "era": 6, "name": "固体物理", "cat": "science", "desc": "研究原子排列和电子状态如何决定材料导电与导热性质。", "pre": ["quantum"], "year": "近代工业时期"}, {"id": "ext235", "era": 7, "name": "数值天气预报", "cat": "science", "desc": "根据观测估算大气初始状态，在网格上推演未来变化。", "pre": ["ext216"], "year": "20世纪后半叶"}, {"id": "ext236", "era": 7, "name": "地理信息系统", "cat": "science", "desc": "将道路、地形和人口等图层叠加，分析空间关系。", "pre": ["computer"], "year": "20世纪后半叶"}, {"id": "ext237", "era": 5, "name": "差动齿轮机构", "cat": "mech", "desc": "多个齿轮相互啮合，可在机械装置中合成不同转速。", "pre": ["gear"], "year": "工业革命时期"}, {"id": "ext238", "era": 5, "name": "钻床", "cat": "mech", "desc": "主轴带动钻头旋转并沿轴向进给，形成圆孔。", "pre": ["lathe"], "year": "工业革命时期"}, {"id": "ext239", "era": 5, "name": "螺纹标准化", "cat": "mech", "desc": "统一牙型、螺距和公称直径，便于跨工厂配套螺栓和螺母。", "pre": ["lathe"], "year": "工业革命时期"}, {"id": "ext240", "era": 6, "name": "传送带", "cat": "mech", "desc": "连续移动的带面让工件按固定路线经过多个工位。", "pre": ["electric_motor"], "year": "近代工业时期"}, {"id": "ext241", "era": 7, "name": "可编程控制器PLC", "cat": "mech", "desc": "控制器循环读取输入、执行逻辑并更新输出，协调生产设备。", "pre": ["ic"], "year": "20世纪后半叶"}, {"id": "ext242", "era": 7, "name": "伺服控制", "cat": "mech", "desc": "编码器反馈实际位置，控制器根据指令与反馈的偏差修正运动。", "pre": ["electric_motor"], "year": "20世纪后半叶"}, {"id": "ext243", "era": 7, "name": "激光切割", "cat": "mech", "desc": "聚焦光束在局部加热材料，数控运动决定切割轮廓。", "pre": ["laser"], "year": "20世纪后半叶"}, {"id": "ext244", "era": 7, "name": "双色注塑", "cat": "mech", "desc": "两次注射在同一件制品上形成不同颜色或不同软硬度的区域。", "pre": ["ext54"], "year": "20世纪后半叶"}, {"id": "ext245", "era": 8, "name": "虚拟调试", "cat": "mech", "desc": "在数字模型上验证设备动作顺序，提前发现干涉和控制逻辑问题。", "pre": ["ext109"], "year": "当代"}, {"id": "ext246", "era": 7, "name": "光盘存储", "cat": "info", "desc": "通过读取盘面微结构带来的反射变化还原数字信息。", "pre": ["laser"], "year": "20世纪后半叶"}, {"id": "ext247", "era": 7, "name": "即时通信", "cat": "info", "desc": "在线状态和消息转发使远程对话接近实时。", "pre": ["internet"], "year": "20世纪后半叶"}, {"id": "ext248", "era": 8, "name": "流媒体", "cat": "info", "desc": "播放器一边接收一边解码，短时缓冲能平滑网速波动。", "pre": ["ext128"], "year": "当代"}, {"id": "ext249", "era": 7, "name": "实时操作系统", "cat": "compute", "desc": "为关键任务安排可预测的响应时间，适合工业控制。", "pre": ["computer"], "year": "20世纪后半叶"}, {"id": "ext250", "era": 8, "name": "边缘计算", "cat": "compute", "desc": "在传感器或设备附近处理数据，缩短等待远程服务器的时间。", "pre": ["ext107"], "year": "当代"}];
+const params=new URLSearchParams(location.search);
+let expanded=params.get('mode')!=='simple';
+if(!params.has('mode'))try{expanded=localStorage.techMode!=='simple'}catch{}
+const NODES=expanded?CORE.concat(EXTRA):CORE;
+if(expanded)ERAS.push({name:'未来探索',sub:'研究方向与构想'});
+</script>
+<script>
+(function () {
+  'use strict';
+
+  const CATS = {
+    energy:   { label: '能源', color: '#ff922b' },
+    material: { label: '材料', color: '#ff6b6b' },
+    mech:     { label: '机械', color: '#ffd43b' },
+    info:     { label: '信息', color: '#4dabf7' },
+    compute:  { label: '计算', color: '#9775fa' },
+    life:     { label: '生命', color: '#51cf66' },
+    science:  { label: '科学', color: '#22d3ee' }
+  };
+
+  const H = 40, VGAP = 26, COLW = 300, SLOT = H + VGAP;
+  const MIN_K = 0.06, MAX_K = 3;
+
+  const svg = document.getElementById('tree');
+  const world = document.getElementById('world');
+  const bandsG = document.getElementById('bands');
+  const edgesG = document.getElementById('edges');
+  const nodesG = document.getElementById('nodes');
+  const panelEl = document.getElementById('panel');
+  const resultsEl = document.getElementById('results');
+  const qEl = document.getElementById('q');
+  const miniSvg = document.querySelector('#mini svg');
+  const axisEl = document.getElementById('axis');
+
+  /* ── 索引 ─────────────────────────────────── */
+  const byId = new Map(NODES.map(n => [n.id, n]));
+  NODES.forEach(n => { n.pre = (n.pre || []).filter(p => byId.has(p)); });
+  const kids = new Map(NODES.map(n => [n.id, []]));
+  NODES.forEach(n => n.pre.forEach(p => kids.get(p).push(n.id)));
+
+  const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+  // 交给 HTML 解析器解析 SVG 片段后再搬进目标节点：
+  // WebKit 上直接给 SVG 元素赋 innerHTML 不一定生效，这个写法各家一致
+  function fillSVG(el, markup) {
+    const box = document.createElement('div');
+    box.innerHTML = '<svg>' + markup + '</svg>';
+    const src = box.firstElementChild;
+    while (el.firstChild) el.removeChild(el.firstChild);
+    while (src.firstChild) el.appendChild(src.firstChild);
+  }
+
+  function textW(s, size) {
+    let w = 0;
+    for (const ch of s) w += ch.codePointAt(0) > 0x2e80 ? size : size * 0.55;
+    return w;
+  }
+  const nodeW = n => Math.min(240, Math.max(92,
+    Math.round(Math.max(textW(n.name, 13.5), textW(n.year, 10.5)) + 34)));
+
+  /* ── 分层布局：左右为时代，纵向用重心排序降低连线交叉 ── */
+  const cols = ERAS.map(() => []);
+  NODES.forEach(n => cols[n.era].push(n));
+
+  const ord = new Map();
+  cols.forEach(col => col.forEach((n, i) => ord.set(n.id, i)));
+
+  // 同列内也存在依赖（如深度学习 -> 大语言模型），一并纳入重心计算，
+  // 否则列内先后顺序只受邻近时代影响，会出现横跨整列的长连线。
+  function bary(n, dir, e) {
+    const list = (dir > 0 ? n.pre : kids.get(n.id)).map(id => byId.get(id))
+      .filter(m => (dir > 0 ? m.era <= e : m.era >= e));
+    if (!list.length) return ord.get(n.id);
+    let s = 0;
+    for (const m of list) s += ord.get(m.id);
+    return s / list.length;
+  }
+
+  for (let it = 0; it < 12; it++) {
+    const forward = it % 2 === 0;
+    const start = forward ? 1 : ERAS.length - 2;
+    const end = forward ? ERAS.length : -1;
+    const step = forward ? 1 : -1;
+    for (let e = start; e !== end; e += step) {
+      cols[e].slice()
+        .sort((a, b) => bary(a, forward ? 1 : -1, e) - bary(b, forward ? 1 : -1, e) || ord.get(a.id) - ord.get(b.id))
+        .forEach((n, i) => ord.set(n.id, i));
+    }
+  }
+
+  // 同列内再做一次稳定拓扑排序：以重心次序为优先级，保证前置节点一定排在衍生节点之前
+  cols.forEach((col, e) => {
+    const indeg = new Map(), adj = new Map();
+    col.forEach(n => { indeg.set(n.id, 0); adj.set(n.id, []); });
+    col.forEach(n => n.pre.forEach(pid => {
+      const p = byId.get(pid);
+      if (p.era === e) { indeg.set(n.id, indeg.get(n.id) + 1); adj.get(p.id).push(n.id); }
+    }));
+    const ready = col.filter(n => indeg.get(n.id) === 0);
+    const out = [];
+    while (ready.length) {
+      let bi = 0;
+      for (let i = 1; i < ready.length; i++) if (ord.get(ready[i].id) < ord.get(ready[bi].id)) bi = i;
+      const n = ready.splice(bi, 1)[0];
+      out.push(n);
+      for (const k of adj.get(n.id)) {
+        indeg.set(k, indeg.get(k) - 1);
+        if (indeg.get(k) === 0) ready.push(byId.get(k));
+      }
+    }
+    out.forEach((n, i) => ord.set(n.id, i));
+  });
+
+  const P = {};
+  const maxTotal = Math.max(...cols.map(c => (c.length - 1) * SLOT));
+  cols.forEach((col, e) => {
+    const arr = col.slice().sort((a, b) => ord.get(a.id) - ord.get(b.id));
+    const off = Math.floor((maxTotal/SLOT-arr.length+1)/2)*SLOT;
+    arr.forEach((n, i) => {
+      P[n.id] = { x: e * COLW + COLW / 2, y: off + i * SLOT + H / 2, e: e, w: nodeW(n) };
+    });
+  });
+
+  const minX = -20, maxX = ERAS.length * COLW + 20;
+  const minY = -70, maxY = maxTotal + H + 70;
+  const W = maxX - minX, HT = maxY - minY;
+
+  /* ── 生成图元 ─────────────────────────────── */
+  const bandParts = [];
+  ERAS.forEach((era, e) => {
+    const x = e * COLW;
+    bandParts.push('<rect class="band' + (e % 2 ? ' alt' : '') + '" x="' + x + '" y="' + minY +
+      '" width="' + COLW + '" height="' + HT + '"/>');
+    bandParts.push('<line class="era-line" x1="' + x + '" y1="' + minY + '" x2="' + x + '" y2="' + maxY + '"/>');
+  });
+  bandParts.push('<line class="era-line" x1="' + (ERAS.length * COLW) + '" y1="' + minY + '" x2="' +
+    (ERAS.length * COLW) + '" y2="' + maxY + '"/>');
+  fillSVG(bandsG, bandParts.join(''));
+
+  const edgeParts = [];
+  const margins=cols.map(col=>Math.max(...col.map(n=>P[n.id].w))/2+12);
+  const routes=[];
+  NODES.forEach(n=>n.pre.forEach(pid=>{
+    const a=P[pid], b=P[n.id], dir=b.e>=a.e?1:-1, same=a.e===b.e;
+    const start=a.x+dir*a.w/2, end=b.x+(same?1:-dir)*b.w/2;
+    const lane=(routes.length%4)*5;
+    const u=a.x+dir*(margins[a.e]+lane), v=b.x-dir*(margins[b.e]+lane);
+    const points=[[start,a.y]];
+    if(same) points.push([u,a.y],[u,b.y]);
+    else if(Math.abs(b.e-a.e)===1){
+      const mid=(u+v)/2+lane-7;
+      points.push([mid,a.y],[mid,b.y]);
+    }else{
+      const y=H/2+(Math.floor(((a.y+b.y)/2-H/2)/SLOT)+.5)*SLOT+lane-7;
+      points.push([u,a.y],[u,y],[v,y],[v,b.y]);
+    }
+    points.push([end,b.y]);routes.push({pid,id:n.id,points});
+    const short=Math.abs(a.e-b.e)<=1 && Math.abs(a.y-b.y)<=SLOT*2;
+    edgeParts.push('<path class="edge" data-short="'+Number(short)+'" data-a="'+pid+'" data-b="'+n.id+'" d="M'+points.join(' L')+'"/>');
+  }));
+  fillSVG(edgesG, edgeParts.join(''));
+
+  const nodeParts = [];
+  NODES.forEach(n => {
+    const p = P[n.id], c = CATS[n.cat].color, hw = p.w / 2;
+    nodeParts.push(
+      '<g class="node" data-id="' + n.id + '" style="color:' + c + '" transform="translate(' + p.x + ' ' + p.y + ')">' +
+      '<rect class="body" x="' + (-hw) + '" y="' + (-H / 2) + '" width="' + p.w + '" height="' + H + '" rx="9"/>' +
+      '<rect class="accent" x="' + (-hw + 1.5) + '" y="' + (-H / 2 + 7) + '" width="3" height="' + (H - 14) + '" rx="1.5"/>' +
+      '<text class="nm" x="' + (-hw + 14) + '" y="-9" dy=".35em">' + esc(n.name) + '</text>' +
+      '<text class="yr" x="' + (-hw + 14) + '" y="9" dy=".35em">' + esc(n.year) + '</text>' +
+      '<title>' + esc(n.name) + ' · ' + esc(n.year) + ' · ' + CATS[n.cat].label + '</title>' +
+      '</g>');
+  });
+  fillSVG(nodesG, nodeParts.join(''));
+
+  const nodeEls = Array.from(nodesG.children);
+  const edgeEls = Array.from(edgesG.children);
+  document.getElementById('stat').textContent = NODES.length + ' 项技术 · ' +
+    NODES.reduce((s, n) => s + n.pre.length, 0) + ' 条依赖 · ' + ERAS.length + ' 个时代';
+
+  /* ── 缩略图 ───────────────────────────────── */
+  miniSvg.setAttribute('viewBox', minX + ' ' + minY + ' ' + W + ' ' + HT);
+  miniSvg.setAttribute('preserveAspectRatio', 'xMidYMid meet');
+  const miniParts = NODES.map(n => {
+    const p = P[n.id];
+    return '<rect x="' + (p.x - p.w / 2) + '" y="' + (p.y - H / 2) + '" width="' + p.w + '" height="' + H +
+      '" rx="6" fill="' + CATS[n.cat].color + '" opacity=".75"/>';
+  }).join('') +
+    '<rect x="' + minX + '" y="' + minY + '" width="' + W + '" height="' + HT +
+    '" fill="none" stroke="#2b3849" stroke-width="4"/>';
+  fillSVG(miniSvg, miniParts);
+  const vpEl = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
+  vpEl.setAttribute('class', 'vp');
+  miniSvg.appendChild(vpEl);
+  miniSvg.setAttribute('width', 190);
+  miniSvg.setAttribute('height', Math.round(190 * HT / W));
+
+  /* ── 视图 ─────────────────────────────────── */
+  const view = { x: 0, y: 0, k: 1 };
+  const size = () => { const r = svg.getBoundingClientRect(); return { w: r.width, h: r.height }; };
+  const clampK = k => Math.min(MAX_K, Math.max(MIN_K, k));
+
+  function apply() {
+    world.setAttribute('transform', 'translate(' + view.x + ' ' + view.y + ') scale(' + view.k + ')');
+    const s = size();
+    axisEls.forEach((el, e) => {
+      const x0 = view.x + e * COLW * view.k, w = COLW * view.k;
+      const vis = w >= 56 && x0 < s.w && x0 + w > 0;
+      el.classList.toggle('hide', !vis);
+      if (!vis) return;
+      el.style.left = x0 + 'px';
+      el.style.width = w + 'px';
+      el.classList.toggle('narrow', w < 138);
+    });
+    const wx = (0 - view.x) / view.k, wy = (0 - view.y) / view.k;
+    vpEl.setAttribute('x', wx); vpEl.setAttribute('y', wy);
+    vpEl.setAttribute('width', s.w / view.k); vpEl.setAttribute('height', s.h / view.k);
+  }
+
+  let anim = null;
+  function stopAnim() { if (anim) { cancelAnimationFrame(anim); anim = null; } }
+  function animateTo(tx, ty, tk) {
+    stopAnim();
+    const s = { x: view.x, y: view.y, k: view.k }, t0 = performance.now();
+    const dur = 420;
+    (function step(t) {
+      const p = Math.min(1, (t - t0) / dur), e = 1 - Math.pow(1 - p, 3);
+      view.x = s.x + (tx - s.x) * e; view.y = s.y + (ty - s.y) * e; view.k = s.k + (tk - s.k) * e;
+      apply();
+      if (p < 1) anim = requestAnimationFrame(step); else anim = null;
+    })(t0);
+  }
+  function zoomAt(px, py, factor, animate) {
+    const tk = clampK(view.k * factor);
+    const tx = px - (px - view.x) * (tk / view.k);
+    const ty = py - (py - view.y) * (tk / view.k);
+    if (animate) animateTo(tx, ty, tk); else { view.x = tx; view.y = ty; view.k = tk; apply(); }
+  }
+  function fit(animate) {
+    const s = size(), pad = 30;
+    const k = Math.min((s.w - pad * 2) / W, (s.h - pad * 2 - 60) / HT);
+    const tx = s.w / 2 - (minX + W / 2) * k, ty = (s.h + 40) / 2 - (minY + HT / 2) * k;
+    if (animate) animateTo(tx, ty, k); else { view.x = tx; view.y = ty; view.k = k; apply(); }
+  }
+  function home() {
+    const s = size(), k = 0.85, m = s.w < 520 ? 28 : 70;
+    view.k = k; view.x = m - minX * k; view.y = s.h / 2 - (minY + HT / 2) * k; apply();
+  }
+
+  /* ── 选中与高亮 ───────────────────────────── */
+  let selected = null, hovered = null, catFilter = null, hits = new Set();
+
+  function walk(id, dir, set) {
+    set.add(id);
+    const list = dir > 0 ? byId.get(id).pre : kids.get(id);
+    for (const x of list) if (!set.has(x)) walk(x, dir, set);
+  }
+  function relate(id) { const s = new Set(); walk(id, 1, s); walk(id, -1, s); return s; }
+
+  let full=false;
+  function resetFocus(){
+    selected=hovered=null;full=false;panelEl.classList.remove('open');refresh();
+  }
+  function refresh() {
+    const focus = selected || hovered;
+    const rel = focus ? (full ? relate(focus) : new Set([focus,...byId.get(focus).pre,...kids.get(focus)])) : null;
+    for (const el of nodeEls) {
+      const id = el.dataset.id, cat = byId.get(id).cat;
+      el.classList.toggle('sel', id === selected);
+      el.classList.toggle('rel', !!rel && rel.has(id) && id !== selected);
+      el.classList.toggle('dim', (!!rel && !rel.has(id)) || (!!catFilter && cat !== catFilter));
+      el.classList.toggle('hit', hits.has(id));
+    }
+    for (const el of edgeEls) {
+      const a = byId.get(el.dataset.a), b = byId.get(el.dataset.b);
+      const direct=focus===a.id||focus===b.id;
+      const on=direct || (full && !!rel && rel.has(a.id)&&rel.has(b.id));
+      el.style.display=(focus?on:el.dataset.short==="1")?"":"none";
+      el.style.stroke=direct?(focus===b.id?"#f5b969":"#51daca"):"";
+      el.classList.toggle('hl', on);
+      el.classList.toggle('dim', (!!rel && !on) || (!!catFilter && (a.cat !== catFilter || b.cat !== catFilter)));
+    }
+  }
+
+  const centerOf = id => {
+    const s = size(), k = Math.max(view.k, 0.8), cy = s.w < 780 ? s.h * 0.34 : s.h * 0.5;
+    return { x: s.w / 2 - P[id].x * k, y: cy - P[id].y * k, k: k };
+  };
+
+  function showPanel(id) {
+    const n = byId.get(id), cat = CATS[n.cat];
+    const ups = n.pre.map(x => byId.get(x)), downs = kids.get(id).map(x => byId.get(x));
+    const chip = m => '<button class="chip" data-go="' + m.id + '" style="--c:' + CATS[m.cat].color + '">' +
+      '<i></i>' + esc(m.name) + '<em>' + esc(m.year) + '</em></button>';
+    panelEl.innerHTML =
+      '<button class="close" data-close title="关闭">×</button>' +
+      '<div class="catline" style="background:' + cat.color + '"></div>' +
+      '<div style="font-size:12px;margin:6px 0 10px"><span style="color:#f5b969">━ 前置</span>　<span style="color:#51daca">━ 衍生</span>　<button data-mode style="border:1px solid #435267;background:#17212e;color:white;padding:5px 9px;border-radius:8px">'+(full?'仅看直接关系':'展开完整链路')+'</button></div>'+
+      '<h2>' + esc(n.name) + '</h2>' +
+      '<div class="meta">' +
+        '<span class="tag">' + esc(ERAS[n.era].name) + '</span>' +
+        '<span class="tag">' + esc(n.year) + '</span>' +
+        '<span class="tag" style="color:' + cat.color + '">' + cat.label + '</span>' +
+      '</div>' +
+      '<p>' + esc(n.desc) + '</p>' +
+      (ups.length ? '<h3>相关基础 · ' + ups.length + '</h3><div class="chips">' + ups.map(chip).join('') + '</div>' : '') +
+      (downs.length ? '<h3>衍生技术 · ' + downs.length + '</h3><div class="chips">' + downs.map(chip).join('') + '</div>' : '');
+    panelEl.scrollTop=0;panelEl.classList.add('open');
+  }
+
+  function go(id, center) {
+    hovered=null;
+    if(selected!==id)full=false;
+    catFilter=null; for(const el of legendEl.children)el.classList.remove('on');
+    selected = id;
+    showPanel(id);
+    refresh();
+    if (center !== false) { const c = centerOf(id); animateTo(c.x, c.y, c.k); }
+  }
+
+  /* ── 交互：拖拽 / 缩放 ────────────────────── */
+  const ptrs = new Map();
+  let drag = null, pinch = null, moved = 0, downNode = null;
+
+  svg.addEventListener('pointerdown', e => {
+    stopAnim();
+    try { svg.setPointerCapture(e.pointerId); } catch (err) { /* 个别实现会拒绝未激活的 pointerId */ }
+    ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    const r = svg.getBoundingClientRect();
+    if (ptrs.size === 1) {
+      drag = { x: e.clientX, y: e.clientY, vx: view.x, vy: view.y };
+      moved = 0;
+      const g = e.target.closest && e.target.closest('.node');
+      downNode = g ? g.dataset.id : null;
+      svg.classList.add('grabbing');
+    } else if (ptrs.size === 2) {
+      drag = null; downNode = null;
+      const [a, b] = [...ptrs.values()];
+      pinch = {
+        d: Math.hypot(a.x - b.x, a.y - b.y),
+        mx: (a.x + b.x) / 2 - r.left, my: (a.y + b.y) / 2 - r.top,
+        x: view.x, y: view.y, k: view.k
+      };
+    }
+  });
+
+  svg.addEventListener('pointermove', e => {
+    if (!ptrs.has(e.pointerId)) return;
+    ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    const r = svg.getBoundingClientRect();
+    if (ptrs.size >= 2 && pinch) {
+      const [a, b] = [...ptrs.values()];
+      const d = Math.hypot(a.x - b.x, a.y - b.y) || 1;
+      const mx = (a.x + b.x) / 2 - r.left, my = (a.y + b.y) / 2 - r.top;
+      const k = clampK(pinch.k * (d / pinch.d)), ratio = k / pinch.k;
+      view.k = k;
+      view.x = mx - (pinch.mx - pinch.x) * ratio;
+      view.y = my - (pinch.my - pinch.y) * ratio;
+      apply();
+    } else if (drag) {
+      const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+      if (Math.abs(dx) + Math.abs(dy) > 4) moved = 1;
+      view.x = drag.vx + dx; view.y = drag.vy + dy;
+      apply();
+    }
+  });
+
+  function endPointer(e) {
+    if (!ptrs.has(e.pointerId)) return;
+    ptrs.delete(e.pointerId);
+    if (ptrs.size === 0) {
+      if(!moved && e.type==='pointerup'){if(downNode) go(downNode,innerWidth<=780);else resetFocus()}
+      drag = null; pinch = null; downNode = null;
+      svg.classList.remove('grabbing');
+    } else if (ptrs.size === 1) {
+      pinch = null;
+      const p = [...ptrs.values()][0];
+      drag = { x: p.x, y: p.y, vx: view.x, vy: view.y };
+    }
+  }
+  svg.addEventListener('pointerup', endPointer);
+  svg.addEventListener('pointercancel', endPointer);
+
+  svg.addEventListener('wheel', e => {
+    e.preventDefault();
+    stopAnim();
+    const r = svg.getBoundingClientRect();
+    zoomAt(e.clientX - r.left, e.clientY - r.top, Math.exp(-e.deltaY * 0.0016), false);
+  }, { passive: false });
+
+  // iOS 会把自己的双指手势看成页面缩放，这里自己接管
+  ['gesturestart', 'gesturechange', 'gestureend'].forEach(ev =>
+    svg.addEventListener(ev, e => e.preventDefault()));
+
+  /* ── 交互：悬停 ───────────────────────────── */
+  nodesG.addEventListener('mouseover', e => {
+    if(!matchMedia("(hover:hover)").matches)return;
+    const g = e.target.closest && e.target.closest('.node');
+    if (g && g.dataset.id !== hovered) { hovered = g.dataset.id; refresh(); }
+  });
+  nodesG.addEventListener('mouseout', e => {
+    if (e.relatedTarget && e.relatedTarget.closest && e.relatedTarget.closest('.node')) return;
+    if (hovered) { hovered = null; refresh(); }
+  });
+
+  /* ── 交互：搜索 / 图例 / 工具 / 缩略图 ─────── */
+  function search(v) {
+    hits = new Set();
+    const s = v.trim().toLowerCase();
+    if (s) NODES.forEach(n => {
+      if (n.name.toLowerCase().includes(s) || n.desc.toLowerCase().includes(s) || n.year.includes(s) || CATS[n.cat].label.includes(s))
+        hits.add(n.id);
+    });
+    const list = [...hits].slice(0, 24);
+    resultsEl.innerHTML = list.map(id => {
+      const n = byId.get(id);
+      return '<button class="res" data-go="' + id + '">' + esc(n.name) +
+        '<span>' + esc(ERAS[n.era].name) + ' · ' + esc(n.year) + '</span></button>';
+    }).join('');
+    resultsEl.classList.toggle('open', !!s && list.length > 0);
+    refresh();
+  }
+  qEl.addEventListener('input', () => search(qEl.value));
+  qEl.addEventListener('keydown', e => {
+    if (e.key === 'Escape') { qEl.value = ''; search(''); resultsEl.classList.remove('open'); }
+    if (!e.isComposing && e.key === 'Enter') { const f = [...hits][0]; if (f) { go(f); resultsEl.classList.remove('open'); } }
+  });
+
+  resultsEl.addEventListener('click', e => {
+    const b = e.target.closest('[data-go]');
+    if (b) { go(b.dataset.go); resultsEl.classList.remove('open'); qEl.blur(); }
+  });
+
+  const legendEl = document.getElementById('legend');
+  legendEl.innerHTML = Object.keys(CATS).map(k =>
+    '<button class="lg" data-cat="' + k + '" style="color:' + CATS[k].color + '"><i></i>' + CATS[k].label + '</button>'
+  ).join('');
+  legendEl.addEventListener('click', e => {
+    const b = e.target.closest('[data-cat]');
+    if (!b) return;
+    catFilter = catFilter === b.dataset.cat ? null : b.dataset.cat;
+    [...legendEl.children].forEach(el => el.classList.toggle('on', el.dataset.cat === catFilter));
+    refresh();
+  });
+
+  document.querySelector('.tools').addEventListener('click', e => {
+    const b = e.target.closest('[data-act]');
+    if (!b) return;
+    const s = size();
+    const act = b.dataset.act;
+    if (act === 'in') zoomAt(s.w / 2, s.h / 2, 1.35, true);
+    if (act === 'out') zoomAt(s.w / 2, s.h / 2, 1 / 1.35, true);
+    if (act === 'fit') fit(true);
+    if (act === 'reset') { resetFocus();catFilter=null;for(const el of legendEl.children)el.classList.remove('on');qEl.value = ''; search(''); stopAnim();home(); }
+  });
+
+  panelEl.addEventListener('click', e => {
+    if(e.target.closest('[data-mode]')){full=!full;showPanel(selected);refresh();return}
+    const x = e.target.closest('[data-close]');
+    if (x) { resetFocus(); return; }
+    const g = e.target.closest('[data-go]');
+    if (g) go(g.dataset.go);
+  });
+
+  const axisEls = ERAS.map(era => {
+    const el = document.createElement('div');
+    el.className = 'ey hide';
+    el.innerHTML = '<b>' + esc(era.name) + '</b><s>' + esc(era.sub) + '</s>';
+    axisEl.appendChild(el);
+    return el;
+  });
+  const hdrEl = document.querySelector('header');
+  function syncHdr() {
+    document.documentElement.style.setProperty('--hdr', hdrEl.offsetHeight + 'px');
+    apply();
+  }
+  if (window.ResizeObserver) new ResizeObserver(syncHdr).observe(hdrEl);
+  else window.addEventListener('resize', syncHdr);
+  syncHdr();
+
+  const mini = document.getElementById('mini');
+  mini.addEventListener('pointerdown', e => {
+    e.stopPropagation();
+    const r = miniSvg.getBoundingClientRect();
+    const wx = minX + (e.clientX - r.left) / r.width * W;
+    const wy = minY + (e.clientY - r.top) / r.height * HT;
+    const s = size();
+    animateTo(s.w / 2 - wx * view.k, s.h / 2 - wy * view.k, view.k);
+  });
+
+  document.addEventListener('keydown', e => {
+    if(e.target.tagName==='INPUT')return;
+    if (e.key === 'Escape') { resetFocus(); }
+    if (e.key === '+' || e.key === '=') { const s = size(); zoomAt(s.w / 2, s.h / 2, 1.35, true); }
+    if (e.key === '-') { const s = size(); zoomAt(s.w / 2, s.h / 2, 1 / 1.35, true); }
+    if (e.key === '0') fit(true);
+  });
+
+  window.addEventListener('resize', apply);
+
+  // 打开时从最早的几列开始，避免整图缩得太小
+  home();refresh();
+const $b=id=>document.getElementById(id),book=$b('book'),sel=$b('eraB'),query=$b('findB'),list=$b('listB'),next=$b('nextB');
+let saved=new Set(),only=false;
+try{saved=new Set(JSON.parse(localStorage.techbook||'[]'))}catch{}
+const leads=['石片把手指做不到的切割变成了日常动作。火又让人能改变食物的质地。工具开始改变人能吃什么、住在哪里。','一粒种子把今天的劳动和几个月后的收获连在一起。收成要储藏，水要分配，村落里的时间也有了新的刻度。','一批粮食从田里运到城里，谁来记账？文字、度量和运输让陌生人之间的协作有据可查。','磨坊借河水转动，纸张带着知识远行。观察这一章里，哪些发明节省了力气，哪些缩短了距离。','镜片让远处的星体和微小的结构进入视野。印刷让一次观察能被远方的人读到、质疑和重做。','蒸汽机要少漏气，就得把汽缸加工得更圆。更精密的机床又能制造更好的动力设备，这是一对互相推动的技术。','发电机把转动变成电流，电动机再把电流变回转动。工厂里的机器由此可以分散布置。','把声音、文字和图像都编码成数字后，同一条线路就可以传送一封信、一首歌或一张照片。','手机上的一次语音输入，背后有芯片、网络和学习算法。沿着科技树往回走，看看这些分支在哪里相遇。'];
+$b('orbit').innerHTML=Array.from({length:15},(_,i)=>'<ellipse cx="100" cy="100" rx="85" ry="34" transform="rotate('+i*12+' 100 100)"/>').join('');
+leads.push('从下一代通信到星际探测，这一章按研究方向、工程目标和理论构想区分。它们没有确定的实现时间。');
+const field=$b('field'),switcher=$b('modeSelect'),treeMode=$b('treeMode');
+switcher.value=expanded?'all':'simple';
+switcher.options[0].text='精简版 · '+CORE.length+' 项';
+switcher.options[1].text='完整版 · '+(CORE.length+EXTRA.length)+' 项';
+field.innerHTML='<option value="">全部领域</option>'+Object.keys(CATS).map(k=>'<option value="'+k+'">'+CATS[k].label+'</option>').join('');
+field.onchange=()=>{only=false;drawBook()};
+function toggleMode(tree){
+  const mode=expanded?'simple':'all';
+  try{localStorage.techMode=mode}catch{}
+  const url=new URL(location.href);url.search='';
+  url.searchParams.set('mode',mode);
+  url.searchParams.set('chapter',Math.min(+sel.value,8));
+  if(tree){url.searchParams.set('tree','1');if(selected)url.searchParams.set('focus',selected)}
+  location.replace(url.href);
+}
+treeMode.textContent=expanded?'切至精简版':'切至完整版';
+treeMode.onclick=()=>toggleMode(true);
+switcher.onchange=()=>toggleMode(false);
+sel.innerHTML=ERAS.map((e,i)=>'<option value="'+i+'">'+String(i+1).padStart(2,'0')+'　'+e.name+'</option>').join('');
+function drawBook(){
+let i=+sel.value,q=query.value.trim().toLowerCase(),a=NODES.filter(n=>(!field.value||field.value===n.cat)&&(!only||saved.has(n.id))&&(q?[n.name,n.year,n.desc].join('').toLowerCase().includes(q):only||field.value||n.era===i));
+$b('countB').textContent=ERAS.length+' 个时代 · '+NODES.length+' 项技术';
+$b('favB').className=only?'on':'';
+$b('introB').innerHTML=only||q||field.value?'<h3>'+(only?'我的收藏':field.value?CATS[field.value].label+' · 跨时代':'全书搜索')+' · '+a.length+' 条</h3>':'第 '+String(i+1).padStart(2,'0')+' 章　 /　 '+ERAS[i].sub+'<h3>'+ERAS[i].name+'</h3><p>'+leads[i]+'</p>';
+list.innerHTML=a.map(n=>'<section id="entry-'+n.id+'"><nav><small>'+ERAS[n.era].name+' · '+n.year+'</small><button data-save="'+n.id+'">'+(saved.has(n.id)?'★ 已收藏':'☆ 收藏')+'</button></nav><h3>'+n.name+'</h3><p>'+n.desc+'</p><div>'+NODES.filter(v=>n.pre.includes(v.id)||v.pre.includes(n.id)).slice(0,5).map(v=>'<button class="link" data-to="'+v.id+'">'+v.name+'</button>').join('')+'</div><button style="margin-top:14px;font-size:14px" data-map="'+n.id+'">在科技树中查看 ↗</button></section>').join('')||'<p>没有匹配的词条。可清空搜索或切换章节。</p>';
+next.hidden=only||!!q||!!field.value;next.textContent=i===ERAS.length-1?'回到第一章':'下一章　'+ERAS[i+1]?.name+' →';
+}
+function chapter(i){field.value='';only=false;query.value='';sel.value=i;drawBook();book.scrollTop=0}
+sel.onchange=()=>chapter(sel.value);query.oninput=drawBook;next.onclick=()=>chapter((+sel.value+1)%ERAS.length);
+$b('favB').onclick=()=>{field.value='';only=!only;query.value='';drawBook()};
+$b('mapB').onclick=()=>book.hidden=true;$b('backBook').onclick=()=>book.hidden=false;
+list.onclick=e=>{let {save,to,map}=e.target.dataset;if(save){saved.has(save)?saved.delete(save):saved.add(save);try{localStorage.techbook=JSON.stringify([...saved])}catch{}drawBook()}
+if(to){chapter(NODES.find(n=>n.id===to).era);$b('entry-'+to).scrollIntoView()}
+if(map){book.hidden=true;qEl.value='';search('');go(map,true)}};
+book.addEventListener('keydown',e=>e.stopPropagation());
+sel.value=String(Math.max(0,Math.min(ERAS.length-1,parseInt(params.get('chapter'))||0)));
+if(params.get('tree')==='1'){book.hidden=true;const id=params.get('focus');if(byId.has(id))go(id,true)}
+if(params.has('tree')||params.has('chapter'))history.replaceState(null,'',location.pathname+'?mode='+(expanded?'all':'simple'));
+drawBook();
+
+})();
+</script>
+</body>
+</html>
+
